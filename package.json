@@ -1,0 +1,20 @@
+{
+  "name": "docscan",
+  "version": "0.1.0",
+  "description": "Scan paper with the camera of a phone, in the browser and offline.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.worker.json && tsc -p tsconfig.app.json && node scripts/build.mjs",
+    "dev": "node scripts/dev.mjs",
+    "serve": "node scripts/serve.mjs",
+    "fixtures": "go run ./tools/fixtures",
+    "test": "npm run build && npm run fixtures && node --test \"test/*.test.mjs\"",
+    "e2e": "npm run build && node scripts/e2e.mjs",
+    "icons": "node scripts/icons.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}

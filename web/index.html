@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<meta charset="utf-8">
+	<title>docscan</title>
+	<meta name="description" content="Scan paper with the camera of your phone: docscan finds the paper, cuts it out, makes it straight and saves a PDF. It works offline and nothing leaves your device.">
+	<link rel="canonical" href="https://www.maussoft.com/docscan/">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+	<meta name="theme-color" content="#f3f3f3" media="(prefers-color-scheme: light)">
+	<meta name="theme-color" content="#202020" media="(prefers-color-scheme: dark)">
+	<meta name="color-scheme" content="light dark">
+	<meta name="apple-mobile-web-app-title" content="docscan">
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-status-bar-style" content="default">
+	<link rel="manifest" href="./manifest.json">
+	<link rel="icon" href="./img/logo.svg" type="image/svg+xml">
+	<link rel="icon" href="./img/icon-192.png" type="image/png" sizes="192x192">
+	<link rel="apple-touch-icon" href="./img/apple-touch-icon.png">
+	<link rel="stylesheet" href="./css/app.css">
+	<script type="module" src="./js/app/main.js"></script>
+</head>
+
+<body>
+	<div id="app">
+		<!-- what is done with the document, and with the page that is shown: the buttons are made by the app -->
+		<nav id="docbar" class="bar" aria-label="Document"></nav>
+		<nav id="pagebar" class="bar" aria-label="Page"></nav>
+		<div id="main">
+			<div id="strip" aria-label="Pages" hidden></div>
+			<main id="view">
+				<video id="video" playsinline muted hidden></video>
+				<canvas id="page" hidden></canvas>
+				<canvas id="overlay"></canvas>
+				<p id="hint">
+					<!-- replaced by the app when it starts, for visitors without JavaScript and for search engines -->
+					docscan scans paper with the camera of your phone or computer. It finds the paper, cuts it out,
+					makes it straight, takes the shadows off and saves a PDF. It needs JavaScript.
+				</p>
+				<div id="actions" hidden></div>
+				<div id="banner" role="status" hidden><span></span><i></i></div>
+			</main>
+		</div>
+	</div>
+
+	<dialog id="settings">
+		<form method="dialog">
+			<h2>Settings</h2>
+			<fieldset>
+				<legend>Colours</legend>
+				<label><input type="radio" name="mode" value="color"> Color</label>
+				<label><input type="radio" name="mode" value="gray"> Grayscale</label>
+				<label><input type="radio" name="mode" value="bw"> Black and White</label>
+			</fieldset>
+			<label class="row">Resolution
+				<select name="dpi">
+					<option value="100">100 dpi</option>
+					<option value="150">150 dpi</option>
+					<option value="200">200 dpi</option>
+					<option value="300">300 dpi</option>
+					<option value="600">600 dpi</option>
+				</select>
+			</label>
+			<label class="row">Paper size
+				<select name="paper">
+					<option value="">Automatic</option>
+					<option value="a3">A3</option>
+					<option value="a4">A4</option>
+					<option value="a5">A5</option>
+					<option value="a6">A6</option>
+					<option value="letter">Letter</option>
+					<option value="legal">Legal</option>
+				</select>
+			</label>
+			<label class="row" id="camera-row" hidden>Camera
+				<select name="camera"></select>
+			</label>
+			<label><input type="checkbox" name="auto"> The camera takes pictures by itself</label>
+			<p class="note">The settings are for what you scan from now on, and also change the page that is shown.</p>
+			<p class="note" id="install-note" hidden>To install docscan on this device: tap Share in the browser, then
+				Add to Home Screen.</p>
+			<menu>
+				<button type="button" id="install" hidden>Install</button>
+				<button type="button" id="about">About</button>
+				<button value="close" class="primary">Close</button>
+			</menu>
+		</form>
+	</dialog>
+
+	<dialog id="save">
+		<form method="dialog">
+			<h2>Save</h2>
+			<label class="row">Name
+				<input type="text" name="name" autocomplete="off" spellcheck="false" enterkeyhint="done">
+			</label>
+			<fieldset>
+				<legend>Format</legend>
+				<label><input type="radio" name="format" value="pdf"> PDF, all pages in one file</label>
+				<label><input type="radio" name="format" value="png"> <span id="png-label">PNG, a picture of every page</span></label>
+			</fieldset>
+			<menu>
+				<button value="cancel" formnovalidate>Cancel</button>
+				<button value="share" id="share" hidden>Share</button>
+				<button value="save" class="primary">Save</button>
+			</menu>
+		</form>
+	</dialog>
+
+	<dialog id="ask">
+		<form method="dialog">
+			<p></p>
+			<menu></menu>
+		</form>
+	</dialog>
+
+	<dialog id="help">
+		<form method="dialog">
+			<h2>docscan <small id="version"></small></h2>
+			<p>Scan paper with the camera of your phone or computer. docscan finds the paper, cuts it out, makes it
+				straight and takes the shadows off.</p>
+			<ul>
+				<li><b>Scan</b> turns the camera on. Put a sheet of paper under it, on something of another colour, and
+					hold still: docscan takes the picture by itself. Then put down the next sheet.</li>
+				<li><b>Import</b> adds photos of paper that you took before, or takes one with the camera app.</li>
+				<li><b>Corners</b> shows where the paper is on the photo. Drag the corners when they are not right.</li>
+				<li><b>Save</b> makes a PDF file with all pages, or a PNG picture of every page.</li>
+			</ul>
+			<p>Nothing is sent anywhere: the pictures stay on your device, and docscan works without a connection.
+				Pages are kept in memory until you save them.</p>
+			<p class="note">Keys: Space scans, Esc cancels, Enter applies the corners, L and R turn the page,
+				Ctrl+S saves, Ctrl+Z and Ctrl+Y undo and redo, Page Up and Page Down go to another page, and with Shift
+				they move the page, Del deletes it.</p>
+			<p class="note">docscan is <a href="https://github.com/maussoft/scan4win" target="_blank" rel="noopener">scan4win</a>
+				for the browser, by <a href="https://www.maussoft.com" target="_blank" rel="noopener">Maussoft</a>. The
+				source is on <a href="https://github.com/maussoft/docscan" target="_blank" rel="noopener">GitHub</a>,
+				under the MIT license.</p>
+			<menu>
+				<button value="close" class="primary">Close</button>
+			</menu>
+		</form>
+	</dialog>
+
+	<input type="file" id="files" accept="image/*" multiple hidden>
+</body>
+
+</html>

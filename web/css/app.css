@@ -1,0 +1,584 @@
+/* The colours follow the light or dark mode of the device, like scan4win. */
+:root {
+	color-scheme: light dark;
+	--bar: #f3f3f3;
+	--line: #dfdfdf;
+	--window: #e6e6e6; /* white paper shows on it */
+	--text: #1b1b1b;
+	--dim: #6d6d6d;
+	--accent: #0067c0;
+	--on-accent: #fff;
+	--hot: #e0e0e0;
+	--pressed: #d0d0d0;
+	--checked: #cce4f7;
+	--checked-line: #99c9ef;
+	--dialog: #f9f9f9;
+	--field: #fff;
+	--found: #ff9a20;  /* around paper that the camera sees */
+	--taken: #20b040;  /* and that is being taken, or was */
+	--box: #0078d7;    /* around the box of a crop, and between the corners */
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bar: #202020;
+		--line: #3a3a3a;
+		--window: #272727;
+		--text: #fff;
+		--dim: #9a9a9a;
+		--accent: #60cdff;
+		--on-accent: #00263d;
+		--hot: #303030;
+		--pressed: #3c3c3c;
+		--checked: #3a4a5c;
+		--checked-line: #406080;
+		--dialog: #2b2b2b;
+		--field: #1f1f1f;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+
+body {
+	background: var(--window);
+	color: var(--text);
+	font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-touch-callout: none;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+/* ---- the layout: the buttons above, the pages at the left ---- */
+
+#app {
+	position: fixed;
+	inset: 0;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+	grid-template-areas: "docbar pagebar" "main main";
+}
+
+.bar {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: calc(4px + env(safe-area-inset-top)) 6px 4px;
+	background: var(--bar);
+	border-bottom: 1px solid var(--line);
+	min-width: 0;
+}
+
+#docbar {
+	grid-area: docbar;
+	padding-left: calc(6px + env(safe-area-inset-left));
+}
+
+#pagebar {
+	grid-area: pagebar;
+	padding-right: calc(6px + env(safe-area-inset-right));
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+#pagebar::-webkit-scrollbar {
+	display: none;
+}
+
+#main {
+	grid-area: main;
+	display: flex;
+	min-height: 0;
+	padding-left: env(safe-area-inset-left);
+	padding-right: env(safe-area-inset-right);
+}
+
+/* ---- the buttons ---- */
+
+.tool {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	flex: none;
+	min-width: 36px;
+	height: 34px;
+	padding: 0 8px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	white-space: nowrap;
+	cursor: default;
+}
+
+.tool svg {
+	width: 20px;
+	height: 20px;
+	flex: none;
+}
+
+.tool:disabled {
+	color: var(--dim);
+	opacity: 0.55;
+}
+
+@media (hover: hover) {
+	.tool:not(:disabled):hover {
+		background: var(--hot);
+	}
+}
+
+.tool:not(:disabled):active {
+	background: var(--pressed);
+}
+
+.tool.on {
+	background: var(--checked);
+	border-color: var(--checked-line);
+}
+
+.tool:focus-visible,
+dialog button:focus-visible,
+.thumb:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+
+.bar .sep {
+	flex: none;
+	width: 1px;
+	height: 22px;
+	margin: 0 4px;
+	background: var(--line);
+}
+
+.bar .gap {
+	flex: 1;
+}
+
+/* ---- the small pages ---- */
+
+#strip {
+	flex: none;
+	width: 132px;
+	padding: 8px 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	background: var(--bar);
+	border-right: 1px solid var(--line);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+}
+
+.thumb {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	width: 116px;
+	padding: 7px 6px 3px;
+	border: 1px solid transparent;
+	border-radius: 4px;
+	background: none;
+	color: var(--dim);
+	font: inherit;
+	font-size: 12px;
+	cursor: default;
+}
+
+.thumb canvas {
+	display: block;
+	max-width: 96px;
+	max-height: 128px;
+	background: #fff;
+	outline: 1px solid var(--line);
+}
+
+.thumb.on {
+	background: var(--checked);
+	border-color: var(--checked-line);
+	color: var(--text);
+}
+
+/* ---- the page, or what the camera sees ---- */
+
+#view {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#video,
+#overlay {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
+#video {
+	object-fit: contain;
+	background: #000;
+}
+
+#page {
+	position: absolute;
+	background: #fff;
+	outline: 1px solid var(--dim);
+}
+
+#hint {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin: 0;
+	padding: 24px;
+	text-align: center;
+	white-space: pre-line;
+	color: var(--text);
+	pointer-events: none;
+}
+
+#banner {
+	position: absolute;
+	left: 50%;
+	bottom: 14px;
+	transform: translateX(-50%);
+	max-width: calc(100% - 24px);
+	padding: 8px 16px;
+	border-radius: 10px;
+	background: rgba(48, 48, 48, 0.92);
+	color: #fff;
+	text-align: center;
+	pointer-events: none;
+	overflow: hidden;
+}
+
+#banner i {
+	position: absolute;
+	left: 8px;
+	bottom: 2px;
+	height: 3px;
+	width: 0;
+	max-width: calc(100% - 16px);
+	border-radius: 2px;
+	background: var(--taken);
+}
+
+#actions {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	display: flex;
+	gap: 8px;
+}
+
+#actions button {
+	height: 38px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: 19px;
+	background: rgba(48, 48, 48, 0.92);
+	color: #fff;
+	font: inherit;
+	font-weight: 600;
+	cursor: default;
+}
+
+#actions button.primary {
+	background: var(--accent);
+	color: var(--on-accent);
+}
+
+/* ---- the dialogs ---- */
+
+dialog {
+	width: min(420px, calc(100vw - 24px));
+	max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+	padding: 0;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--dialog);
+	color: var(--text);
+	box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+	overflow-y: auto;
+}
+
+dialog::backdrop {
+	background: rgba(0, 0, 0, 0.42);
+}
+
+dialog form {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 18px 20px 16px;
+}
+
+dialog h2 {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 600;
+}
+
+dialog h2 small {
+	font-size: 13px;
+	font-weight: 400;
+	color: var(--dim);
+}
+
+dialog p,
+dialog ul {
+	margin: 0;
+}
+
+dialog ul {
+	padding-left: 18px;
+}
+
+dialog li + li {
+	margin-top: 4px;
+}
+
+dialog a {
+	color: var(--accent);
+}
+
+dialog .note {
+	color: var(--dim);
+	font-size: 13px;
+}
+
+dialog fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+dialog legend {
+	padding: 0 0 2px;
+	font-weight: 600;
+}
+
+dialog label {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 34px;
+}
+
+dialog label.row {
+	justify-content: space-between;
+	font-weight: 600;
+}
+
+dialog select,
+dialog input[type="text"] {
+	min-width: 0;
+	width: 58%;
+	height: 34px;
+	padding: 0 8px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--field);
+	color: var(--text);
+	font: inherit;
+	font-weight: 400;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+dialog input[type="radio"],
+dialog input[type="checkbox"] {
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	accent-color: var(--accent);
+}
+
+dialog menu {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+	margin: 4px 0 0;
+	padding: 0;
+}
+
+dialog menu button {
+	min-width: 84px;
+	height: 34px;
+	padding: 0 14px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--field);
+	color: var(--text);
+	font: inherit;
+	cursor: default;
+}
+
+dialog menu button.primary {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--on-accent);
+	font-weight: 600;
+}
+
+dialog menu #install {
+	margin-right: auto;
+}
+
+/* ---- a phone: the page above, the pages and what scans below, near the thumb ---- */
+
+@media (max-width: 700px) {
+	#app {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		grid-template-areas: "pagebar" "main" "docbar";
+	}
+
+	#main {
+		flex-direction: column-reverse;
+	}
+
+	#pagebar {
+		justify-content: space-between;
+		padding-left: calc(6px + env(safe-area-inset-left));
+	}
+
+	#pagebar .tool {
+		flex: 1 0 36px;
+		max-width: 52px;
+		height: 40px;
+		padding: 0;
+	}
+
+	#pagebar .sep,
+	#pagebar .gap {
+		display: none;
+	}
+
+	#docbar {
+		justify-content: space-around;
+		padding: 4px calc(6px + env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+		border-top: 1px solid var(--line);
+		border-bottom: 0;
+	}
+
+	#docbar .tool {
+		flex: 1 1 0;
+		flex-direction: column;
+		gap: 1px;
+		min-width: 0;
+		height: 50px;
+		padding: 0 2px;
+		font-size: 11px;
+	}
+
+	#docbar .tool svg {
+		width: 24px;
+		height: 24px;
+	}
+
+	#docbar .tool span {
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	#docbar .tool.main:not(:disabled) {
+		color: var(--accent);
+		font-weight: 600;
+	}
+
+	#docbar .sep {
+		display: none;
+	}
+
+	#strip {
+		width: auto;
+		height: 86px;
+		padding: 0 8px;
+		flex-direction: row;
+		justify-content: flex-start;
+		overflow-x: auto;
+		overflow-y: hidden;
+		border-right: 0;
+		border-top: 1px solid var(--line);
+	}
+
+	.thumb {
+		flex-direction: row;
+		width: auto;
+		height: 74px;
+		padding: 5px;
+	}
+
+	.thumb canvas {
+		max-width: 80px;
+		max-height: 62px;
+	}
+
+	dialog {
+		font-size: 16px;
+	}
+
+	dialog select,
+	dialog input[type="text"] {
+		font-size: 16px; /* smaller makes a phone zoom in on it */
+		height: 40px;
+	}
+
+	dialog label {
+		min-height: 40px;
+	}
+
+	dialog menu button {
+		height: 40px;
+		flex: 1;
+	}
+}
+
+/* ---- what only shows next to a mouse, or only on a phone ---- */
+
+.phone {
+	display: none;
+}
+
+@media (max-width: 700px) {
+	.desk {
+		display: none !important;
+	}
+
+	.phone {
+		display: inline;
+	}
+}

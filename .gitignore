@@ -1,0 +1,31 @@
+# Packages of npm
+/node_modules/
+
+# Made by "npm run build": the compiled TypeScript and the service worker
+/web/js/
+/web/sw.js
+
+# What the reference in Go makes for the tests to compare with (npm run
+# fixtures), and what the end-to-end test leaves behind
+/test/fixtures/
+/test/tmp/
+
+# Test, benchmark and profiling output of Go
+*.test
+*.out
+*.prof
+
+# Editors and tools
+.vscode/
+.idea/
+.claude/
+*.swp
+*.swo
+*~
+*.bak
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
