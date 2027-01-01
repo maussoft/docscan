@@ -469,6 +469,16 @@ try {
         await picture('phone-page');
     });
 
+    await step('a phone: Corners shows the paper that was found on the photo', async () => {
+        await click(tool('Corners'));
+        await until('the photo with the corners', `document.querySelector('#page').dataset.size === '${size}' && !document.querySelector('#page').hidden`);
+        assert.deepEqual(await js(`[...document.querySelectorAll('#actions button')].map((b) => b.textContent)`), ['Cancel', 'Apply']);
+        assert.equal(await banner(), 'Drag the corners to those of the paper.');
+        await picture('phone-corners');
+        await click('#actions button:not(.primary)'); // Cancel
+        await until('the page again', `document.querySelector('#page').dataset.size !== '${size}' && !document.querySelector('#page').hidden`);
+    });
+
     await step('a phone: the settings have nothing for a webcam, and About fills the screen', async () => {
         await click(tool('Settings'));
         await until('the settings', `document.querySelector('#settings').open`);

@@ -1,43 +1,65 @@
 # docscan
 
-docscan scans paper with the camera of your phone or computer, in the browser:
-[maussoft.com/docscan](https://www.maussoft.com/docscan/). It finds the paper,
-cuts it out, makes it straight, takes the shadows off and saves a PDF. It is
-[scan4win](https://github.com/maussoft/scan4win) for the web.
+docscan is a scanner app for your phone:
+[maussoft.com/docscan](https://www.maussoft.com/docscan/). Take a photo of a
+sheet of paper, and docscan finds the paper, cuts it out, makes it straight,
+takes the shadows off and saves a PDF. It is
+[scan4win](https://github.com/maussoft/scan4win) as a PWA for a mobile phone:
+it installs from the browser, without an app store, and works offline.
 
-![docscan on a phone](screenshot.png)
+![docscan on a phone: the paper that was found in a photo, the page that is made of it, and saving it](screenshot.png)
 
-Nothing is sent anywhere. The pictures stay on your device, and after the first
-visit docscan works without a connection. It can be installed as an app.
+Nothing is sent anywhere. The photos stay on your phone, and after the first
+visit docscan works without a connection.
+
+## Installing
+
+Open [maussoft.com/docscan](https://www.maussoft.com/docscan/) on the phone.
+On Android, tap Settings in docscan and then Install, or use the menu of the
+browser. On an iPhone, tap Share in Safari and then Add to Home Screen. docscan
+then has its own icon and its own window, and starts without a connection. It
+also works in the browser, without installing it.
 
 ## Features
 
-- On a phone or a tablet Scan opens the camera app: take a photo of a sheet of
-  paper, and docscan makes a page of it.
-- On a computer the webcam is watched: put a sheet of paper under it and hold
-  still, and docscan takes the picture by itself. It takes several and makes
-  one sharp page of them.
-- Photos that you took before: with Import, by dropping them on the window, or
-  by pasting. The way the phone was held is taken into account.
+- Scan opens the camera app of the phone: take a photo of a sheet of paper,
+  and docscan makes a page of it.
+- Import adds photos that you took before. The way the phone was held is taken
+  into account.
 - Finds the paper in a photo, cuts it out, makes it straight and takes the
   shadows off.
+- Shows where it found the paper, with a line around it: drag the corners when
+  they are not right.
 - Color, grayscale, or black and white, at 100 to 600 dpi. The default is color
   at 150 dpi.
 - Guesses the size of the paper: A3, A4, A5, A6, Letter or Legal.
-- Turn and crop, drag the corners of the paper, move and delete pages, with
-  undo and redo.
+- Turn and crop, move and delete pages, with undo and redo.
 - Saves a PDF with all pages, or a PNG file for every page (in a ZIP file when
-  there are more), with the downloads of the device. Share gives the file to
+  there are more), with the downloads of the phone. Share gives the file to
   another app instead.
-- Copies a page to the clipboard.
-- Works offline, also when installed as an app on a phone or a computer.
-- Follows the light and dark mode of the device.
+- Works offline.
+- Follows the light and dark mode of the phone.
+
+It works on a computer too, where it is of less use. There the webcam is
+watched: put a sheet of paper under it and hold still, and docscan takes the
+picture by itself. It takes several and makes one sharp page of them. Pictures
+can be dropped on the window or pasted, and a page can be copied to the
+clipboard.
 
 ## Using it
 
-On a phone: put a sheet of paper on something of another colour than the
-paper, tap Scan and take a photo of it with the camera app. docscan finds the
-paper in the photo and adds the page. Tap Scan again for the next sheet.
+Put a sheet of paper on something of another colour than the paper, tap Scan
+and take a photo of it with the camera app. docscan finds the paper in the
+photo and adds the page. Tap Scan again for the next sheet.
+
+When the paper was not found well, tap Corners. It shows the photo with a line
+around the paper and a dot on each of its four corners, as in the first picture
+above. Drag the dots to where the corners are and tap Apply.
+
+Every page is added to the same document, until you tap New. Save makes the
+file, under the name that shows or the one that you type. The pages are kept in
+memory only: save them before you close docscan. New does not throw pages away
+that were not saved: it saves them first. Delete takes a page away.
 
 On a computer: click Scan and allow the camera. Put a sheet of paper under it,
 on something of another colour. A line shows where docscan sees the paper. When
@@ -46,23 +68,12 @@ percent, and the page is added. Put down the next sheet, or click Done. Take
 Picture takes the picture at once, and with "The camera takes pictures by
 itself" off in Settings it is the only way.
 
-Every page is added to the same document, until you tap New. Save makes the
-file, under the name that shows or the one that you type. The pages are kept in
-memory only: save them before you close docscan. New does not throw pages away
-that were not saved: it saves them first. Delete takes a page away.
-
-When the paper was not found well, Corners shows the photo with the four
-corners. Drag them to where they belong and tap Apply.
-
-To install docscan, use Install in Settings, or the menu of the browser (on an
-iPhone: Share, then Add to Home Screen).
-
 ## Browsers
 
-Chrome, Edge and Firefox of the last years, and Safari 16.4 or newer. docscan
-needs module workers, OffscreenCanvas and CompressionStream, and it tells so
-when they are missing. The camera and the service worker only work on a secure
-page: https, or localhost.
+Chrome, Edge and Firefox of the last years, and Safari 16.4 or newer, on a
+phone or a computer. docscan needs module workers, OffscreenCanvas and
+CompressionStream, and it tells so when they are missing. Installing, working
+offline and the webcam need a secure page: https, or localhost.
 
 It was tried in Chromium on a desktop, with a film as webcam, and also as a
 phone: at its size, with a finger for a mouse, and with a photo in the place of

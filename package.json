@@ -1,7 +1,7 @@
 {
   "name": "docscan",
-  "version": "0.1.1",
-  "description": "Scan paper with the camera of a phone, in the browser and offline.",
+  "version": "0.1.2",
+  "description": "Scan paper to PDF with the camera of a phone: a PWA that works offline.",
   "private": true,
   "type": "module",
   "license": "MIT",
