@@ -16,7 +16,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/maussoft/docscan/internal/demo"
 	"github.com/maussoft/docscan/internal/scan"
@@ -63,35 +62,10 @@ type edit struct {
 	Page look
 }
 
-// sight is what a Watcher saw in a picture of a camera.
-type sight struct {
-	Frame    picture
-	Now      int64 // milliseconds
-	Force    bool
-	Quad     scan.Quad
-	Found    bool
-	Progress float64
-	Taken    bool
-	Picture  *merged
-}
-
-type merged struct {
-	Bits  picture
-	Quad  scan.Quad
-	Found bool
-}
-
-type watch struct {
-	Name   string
-	Auto   bool
-	Sights []sight
-}
-
 type fixtures struct {
-	Photos  []photo
-	Edits   []edit
-	EditOf  string // the photo that the edits are of
-	Watches []watch
+	Photos []photo
+	Edits  []edit
+	EditOf string // the photo that the edits are of
 }
 
 func save(name string, b *scan.Bitmap) picture {
@@ -244,58 +218,6 @@ func main() {
 	change("dpi-300", "dpi", []float64{300}, "", edited.SetDPI(300))
 	change("mode-bw", "mode", nil, "bw", edited.SetMode(scan.ModeBW))
 	change("mode-gray", "mode", nil, "gray", edited.SetMode(scan.ModeGray))
-
-	// A camera: a sheet that is put down, lies still with the small movements
-	// of a hand, is taken, and goes. And a picture that is asked for when
-	// there is no paper.
-	const fw, fh = 960, 540
-	text := demo.Letter("Page 1 of the report", 210/25.4, 297/25.4, 150, 11)
-	frame := func(t float64, seed uint64) *scan.Bitmap {
-		gone := 0.0 // how far the sheet is from its place
-		if t < 0.6 {
-			gone = 0.6 - t
-		} else if t > 4.2 {
-			gone = t - 4.2
-		}
-		dx, dy := gone*900+0.9*math.Sin(t*5), 0.8*math.Cos(t*3.7)
-		q := scan.Quad{{X: 339, Y: 34}, {X: 634, Y: 43}, {X: 664, Y: 504}, {X: 297, Y: 490}}
-		for i := range q {
-			q[i].X += dx
-			q[i].Y += dy
-		}
-		return demo.Scene(text, fw, fh, q, 3, seed)
-	}
-	start := time.Unix(1000, 0)
-	run := func(name string, auto bool, steps int, step time.Duration, forceAt int, picture func(i int) *scan.Bitmap) {
-		w := scan.Watcher{Auto: auto}
-		one := watch{Name: name, Auto: auto}
-		for i := range steps {
-			now := start.Add(time.Duration(i) * step)
-			b := picture(i)
-			if i == forceAt {
-				w.Force(now)
-			}
-			s := w.Look(b, now)
-			seen := sight{Frame: save(fmt.Sprintf("%s-%02d.src", name, i), b), Now: now.Sub(start).Milliseconds() + 1,
-				Force: i == forceAt, Quad: s.Quad, Found: s.Found, Progress: s.Progress, Taken: s.Taken}
-			if s.Picture != nil {
-				bits, q, found := s.Picture()
-				seen.Picture = &merged{save(fmt.Sprintf("%s-%02d.merged", name, i), bits), q, found}
-				fmt.Printf("%-22s picture at step %d: %d x %d, found %v\n", name, i, bits.W, bits.H, found)
-			}
-			one.Sights = append(one.Sights, seen)
-		}
-		out.Watches = append(out.Watches, one)
-	}
-	run("camera", true, 38, 130*time.Millisecond, -1, func(i int) *scan.Bitmap {
-		return frame(float64(i)*0.13, uint64(i+1))
-	})
-	run("camera-by-hand", false, 16, 130*time.Millisecond, 5, func(i int) *scan.Bitmap {
-		return frame(1.5+float64(i)*0.13, uint64(i+100))
-	})
-	run("camera-no-paper", true, 16, 130*time.Millisecond, 2, func(i int) *scan.Bitmap {
-		return demo.Scene(scan.NewBitmap(3, 3, 3), fw, fh, away, 3, uint64(i+200))
-	})
 
 	data, err := json.MarshalIndent(out, "", " ")
 	if err != nil {

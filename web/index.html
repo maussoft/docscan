@@ -30,16 +30,15 @@
 		<div id="main">
 			<div id="strip" aria-label="Pages" hidden></div>
 			<main id="view">
-				<video id="video" playsinline muted hidden></video>
 				<canvas id="page" hidden></canvas>
 				<canvas id="overlay"></canvas>
 				<p id="hint">
 					<!-- replaced by the app when it starts, for visitors without JavaScript and for search engines -->
-					docscan scans paper with the camera of your phone or computer. It finds the paper, cuts it out,
-					makes it straight, takes the shadows off and saves a PDF. It needs JavaScript.
+					docscan scans paper with the camera of your phone. It finds the paper, cuts it out, makes it
+					straight, takes the shadows off and saves a PDF. It needs JavaScript.
 				</p>
 				<div id="actions" hidden></div>
-				<div id="banner" role="status" hidden><span></span><i></i></div>
+				<div id="banner" role="status" hidden><span></span></div>
 			</main>
 		</div>
 	</div>
@@ -73,10 +72,6 @@
 					<option value="legal">Legal</option>
 				</select>
 			</label>
-			<label class="row no-touch" id="camera-row" hidden>Camera
-				<select name="camera"></select>
-			</label>
-			<label class="no-touch"><input type="checkbox" name="auto"> The camera takes pictures by itself</label>
 			<p class="note">The settings are for what you scan from now on, and also change the page that is shown.</p>
 			<p class="note" id="install-note" hidden>To install docscan on this device: tap Share in the browser, then
 				Add to Home Screen.</p>
@@ -120,13 +115,11 @@
 				<img src="./img/logo.svg" alt="" width="56" height="56">
 				<h2>docscan <small id="version"></small></h2>
 			</header>
-			<p>Scan paper with the camera of your phone or computer. docscan finds the paper, cuts it out, makes it
-				straight and takes the shadows off.</p>
+			<p>Scan paper with the camera of your phone. docscan finds the paper, cuts it out, makes it straight and
+				takes the shadows off.</p>
 			<ul>
 				<li class="only-touch"><b>Scan</b> opens the camera. Take a photo of a sheet of paper that lies on
 					something of another colour: docscan makes a page of it. Tap Scan again for the next sheet.</li>
-				<li class="no-touch"><b>Scan</b> turns the camera on. Put a sheet of paper under it, on something of
-					another colour, and hold still: docscan takes the picture by itself. Then put down the next sheet.</li>
 				<li><b>Import</b> adds photos of paper that you took before.</li>
 				<li><b>Corners</b> shows where the paper is on the photo. Drag the corners when they are not right.</li>
 				<li class="only-touch"><b>Two fingers</b> that move apart on the page make it larger, to see how well
@@ -137,9 +130,9 @@
 			</ul>
 			<p>Nothing is sent anywhere: the pictures stay on your device, and docscan works without a connection.
 				Pages are kept in memory until you save them.</p>
-			<p class="note no-touch">Keys: Space scans, Esc cancels, Enter applies the corners, L and R turn the page,
-				Ctrl+S saves, Ctrl+Z and Ctrl+Y undo and redo, Page Up and Page Down go to another page, and with Shift
-				they move the page, Del deletes it.</p>
+			<p class="note no-touch">Keys: Ctrl+O imports, Esc cancels, Enter applies the corners, L and R turn the
+				page, Ctrl+S saves, Ctrl+Z and Ctrl+Y undo and redo, Page Up and Page Down go to another page, and with
+				Shift they move the page, Del deletes it.</p>
 			<p class="note">docscan is <a href="https://github.com/maussoft/scan4win" target="_blank" rel="noopener">scan4win</a>
 				as an app for a phone, by <a href="https://www.maussoft.com" target="_blank" rel="noopener">Maussoft</a>. The
 				source is on <a href="https://github.com/maussoft/docscan" target="_blank" rel="noopener">GitHub</a>,
@@ -150,7 +143,7 @@
 		</form>
 	</dialog>
 
-	<!-- pictures that were taken before, and (on a phone) the photo that its camera app takes now -->
+	<!-- pictures that were taken before, and the photo that the camera app of a phone takes now -->
 	<input type="file" id="files" accept="image/*" multiple hidden>
 	<input type="file" id="photo" accept="image/*" capture="environment" hidden>
 </body>

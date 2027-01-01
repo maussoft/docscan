@@ -46,15 +46,6 @@ export class Page {
         return new Page(src, look);
     }
 
-    // newPicture makes a page of a picture that merge made, of which it is
-    // known where the paper is.
-    static newPicture(src: Bitmap, quad: Quad, found: boolean, dpi: number, mode: Mode, paper: string): Page {
-        if (!found) return Page.newPhoto(src, dpi, mode, paper);
-        const look: Look = { quad, w: 0, h: 0, paper: '', dpi, mode, clean: true, edge: true };
-        size(src, look, paper);
-        return new Page(src, look);
-    }
-
     // bits returns the page as it is shown and saved. It is made the first
     // time.
     bits(): Bitmap {

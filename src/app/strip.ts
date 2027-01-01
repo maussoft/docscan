@@ -11,7 +11,7 @@ export class Strip {
 
     // show shows the pages of the document. A page does not change, so its
     // small picture is made once.
-    show(doc: DocState, selected: boolean): void {
+    show(doc: DocState): void {
         this.root.hidden = doc.pages.length === 0;
         for (const id of this.made.keys()) {
             if (!doc.pages.some((p) => p.id === id)) this.made.delete(id);
@@ -37,9 +37,9 @@ export class Strip {
             }
             const button = document.createElement('button');
             button.className = 'thumb';
-            button.classList.toggle('on', selected && i === doc.current);
+            button.classList.toggle('on', i === doc.current);
             button.setAttribute('aria-label', `Page ${i + 1}`);
-            button.setAttribute('aria-current', String(selected && i === doc.current));
+            button.setAttribute('aria-current', String(i === doc.current));
             const number = document.createElement('span');
             number.textContent = String(i + 1);
             button.append(canvas, number);

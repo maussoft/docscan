@@ -1,20 +1,17 @@
 // The worker: everything that takes long runs here, so that the window keeps
-// answering. The window starts two of these. One has the document: it finds
-// the paper in pictures, makes the pages and the files. The other watches the
-// camera, so that it goes on doing so while a page is made.
+// answering. It has the document: it finds the paper in pictures, and makes
+// the pages and the files.
 
-import type { Answer, Call, DocState, FrameData, PageInfo, Picture, Request, Saved, Settings, SightInfo } from '../protocol.js';
+import type { Answer, Call, DocState, PageInfo, Picture, Request, Saved } from '../protocol.js';
 import { Bitmap, maxPixels } from '../scan/bitmap.js';
 import { Document } from '../scan/document.js';
 import { JPEG, jpegQuality, pdf, png, zip } from '../scan/encode.js';
 import { Quad } from '../scan/geometry.js';
 import { Page } from '../scan/page.js';
-import { Frame, Watcher, merge } from '../scan/watch.js';
 
 declare const self: DedicatedWorkerGlobalScope;
 
 let doc = new Document();
-let watcher = new Watcher();
 
 const flat = (q: Quad): number[] => q.flatMap((p) => [p.x, p.y]);
 const quadOf = (n: number[]): Quad => [{ x: n[0], y: n[1] }, { x: n[2], y: n[3] }, { x: n[4], y: n[5] }, { x: n[6], y: n[7] }];
@@ -131,41 +128,12 @@ async function save(format: 'pdf' | 'png', name: string): Promise<Saved> {
     };
 }
 
-// look looks at a picture of the camera. The pictures that a page is to be
-// made of go to the window, which gives them to the worker of the document.
-function look(image: ImageBitmap, now: number, force: boolean, auto: boolean, give: Transferable[]): SightInfo {
-    const b = read(image, image.width, image.height);
-    watcher.auto = auto;
-    if (force) watcher.force(now);
-    const s = watcher.look(b, now);
-    let frames: FrameData[] | null = null;
-    if (s.frames !== null) {
-        frames = s.frames.map((f) => ({
-            data: f.bits.pix.buffer as ArrayBuffer, w: f.bits.w, h: f.bits.h, n: f.bits.n,
-            quad: f.quad && flat(f.quad), sharp: f.sharp,
-        }));
-        for (const f of frames) give.push(f.data);
-    }
-    return { w: b.w, h: b.h, quad: flat(s.quad), found: s.found, progress: s.progress, taken: s.taken, frames };
-}
-
-// picture makes a page of pictures that the camera collected.
-function picture(frames: FrameData[], s: Settings): DocState {
-    const list: Frame[] = frames.map((f) => ({
-        bits: new Bitmap(f.w, f.h, f.n, new Uint8Array(f.data)), quad: f.quad && quadOf(f.quad), sharp: f.sharp,
-    }));
-    const m = merge(list);
-    return add(Page.newPicture(m.bits, m.quad, m.found, s.dpi, s.mode, s.paper));
-}
-
 // handle does what is asked. What it gives away with the answer, instead of a
 // copy of it, is put in give.
 async function handle(r: Request, give: Transferable[]): Promise<unknown> {
     switch (r.op) {
         case 'import':
             return add(Page.newPhoto(await decode(r.file), r.settings.dpi, r.settings.mode, r.settings.paper));
-        case 'picture':
-            return picture(r.frames, r.settings);
         case 'turn':
             return edit((p) => p.turn(r.right));
         case 'crop':
@@ -210,11 +178,6 @@ async function handle(r: Request, give: Transferable[]): Promise<unknown> {
             if (!p) throw new Error('The page is not there any more.');
             return new Blob([await png(p)], { type: 'image/png' });
         }
-        case 'look':
-            return look(r.frame, r.now, r.force, r.auto, give);
-        case 'reset':
-            watcher = new Watcher();
-            return null;
     }
 }
 

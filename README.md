@@ -42,12 +42,11 @@ also works in the browser, without installing it.
 - Works offline.
 - Follows the light and dark mode of the phone.
 
-It works on a computer too, where it is of less use. There the webcam is
-watched: put a sheet of paper under it and hold still, and docscan takes the
-picture by itself. It takes several and makes one sharp page of them. Pictures
-can be dropped on the window or pasted, a page can be copied to the clipboard,
-Ctrl with the wheel of the mouse makes a page larger, and there is undo and
-redo.
+It works on a computer too, where it is of less use. A computer has no camera
+app, so there is no Scan there, and a webcam is not used: pictures are
+imported, dropped on the window or pasted. A page can be copied to the
+clipboard, Ctrl with the wheel of the mouse makes a page larger, and there is
+undo and redo.
 
 ## Using it
 
@@ -64,23 +63,19 @@ file, under the name that shows or the one that you type. The pages are kept in
 memory only: save them before you close docscan. New does not throw pages away
 that were not saved: it saves them first. Delete takes a page away.
 
-On a computer: click Scan and allow the camera. Put a sheet of paper under it,
-on something of another colour. A line shows where docscan sees the paper. When
-the picture is still, the line turns green, docscan counts to a hundred
-percent, and the page is added. Put down the next sheet, or click Done. Take
-Picture takes the picture at once, and with "The camera takes pictures by
-itself" off in Settings it is the only way.
+On a computer: click Import and choose photos of paper, or drop them on the
+window.
 
 ## Browsers
 
 Chrome, Edge and Firefox of the last years, and Safari 16.4 or newer, on a
 phone or a computer. docscan needs module workers, OffscreenCanvas and
-CompressionStream, and it tells so when they are missing. Installing, working
-offline and the webcam need a secure page: https, or localhost.
+CompressionStream, and it tells so when they are missing. Installing and
+working offline need a secure page: https, or localhost.
 
-It was tried in Chromium on a desktop, with a film as webcam, and also as a
-phone: at its size, with a finger for a mouse, and with a photo in the place of
-the camera app (see `npm run e2e`). On a real phone it was tried in Chrome.
+It was tried in Chromium on a desktop, and also as a phone: at its size, with a
+finger for a mouse, and with a photo in the place of the camera app (see
+`npm run e2e`). On a real phone it was tried in Chrome.
 
 ## How it differs from scan4win
 
@@ -90,22 +85,16 @@ and used from the next visit (or at once, when nothing was scanned yet). What
 is new is the layout for a phone, where the camera app takes the photo, Share,
 and installing as an app.
 
-A webcam is asked for pictures of 1920 by 1080, and a photo of more than 12.6
-million pixels is made smaller, as in scan4win. To spare memory docscan
-collects fewer pictures of a webcam for a page when they are large.
+A photo of more than 12.6 million pixels is made smaller, as in scan4win.
 
 ## How it is made
 
 The part of scan4win that does the work, `internal/scan`, has no user
 interface. docscan has that part again in TypeScript, in `src/scan`, file by
 file and function by function. Everything else is new: `src/worker` runs it in
-web workers, `src/app` is the window, and `src/sw.js` is the service worker.
+a web worker, `src/app` is the window, and `src/sw.js` is the service worker.
 There is no framework and no bundler: the TypeScript compiler writes ES modules
 to `web/js`, and `web` is the whole site, 0.3 MB.
-
-There are two workers of the same script. One watches the webcam, the other has
-the document and makes the pages and the files. So the webcam goes on looking
-while a page is made.
 
 Compiling the Go code to WebAssembly was tried first, because then it would not
 have to be written again. In V8 it ran 3 to 4.5 times slower than the same Go
@@ -114,10 +103,10 @@ code as a native program (making a black and white page: 5.3 seconds against
 at 150 dpi: 0.35 seconds against 0.37).
 
 The Go code is still here, in `internal`, as the reference. `npm run fixtures`
-runs it on drawn photos and films and keeps what it makes in `test/fixtures`,
+runs it on drawn photos and keeps what it makes in `test/fixtures`,
 and `npm test` checks that the TypeScript makes the same: the corners of the
 paper to a twentieth of a pixel, and the pages but for a rounding difference in
-at most two pixels per thousand. That test data is 365 MB and is made again on
+at most two pixels per thousand. That test data is 248 MB and is made again on
 every run, so it is not in the repository. `scripts/sync-scan.sh` copies a
 newer `internal/scan` from a checkout of scan4win next to this one;
 `internal/SCAN4WIN_COMMIT` tells which one it is now.
@@ -136,10 +125,9 @@ npm run e2e       # tries all of it in Chromium without a window
 ```
 
 `npm run e2e` imports photos, edits a page and saves a PDF, then stops the
-server and does it again from what the service worker kept, with a film of a
-sheet of paper as the webcam, and once more as a phone. It needs Chromium or
-Chrome, ffmpeg, ImageMagick and pdfinfo. With `-- --shots` it keeps pictures of the window in
-`test/tmp/shots`.
+server and does it again from what the service worker kept, and once more as a
+phone. It needs Chromium or Chrome, ImageMagick and pdfinfo. With `-- --shots`
+it keeps pictures of the window in `test/tmp/shots`.
 
 To try a build on a phone without putting it on a server, connect an Android
 phone with USB debugging and run `adb reverse tcp:8080 tcp:8080`: then

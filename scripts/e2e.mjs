@@ -1,10 +1,10 @@
 // Tries docscan in a real browser, without a window: imports photos, edits a
 // page, saves a PDF file, then takes the server away and does it again from
-// what the service worker kept, with a camera that shows a film of a sheet of
-// paper. See "npm run e2e".
+// what the service worker kept, and once more as a phone, with a photo in the
+// place of its camera app. See "npm run e2e".
 //
-// It needs Chromium (or Chrome: set CHROME to its path), ffmpeg, ImageMagick
-// and pdfinfo, and the fixtures of "npm run fixtures".
+// It needs Chromium (or Chrome: set CHROME to its path), ImageMagick and
+// pdfinfo, and the fixtures of "npm run fixtures".
 //
 // With --shots the pictures of the window that it takes on the way, in the
 // size of a phone, are kept in test/tmp/shots.
@@ -23,7 +23,7 @@ const keepShots = process.argv.includes('--shots');
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-// ---- what the browser is given: photos, and a film for its camera ----
+// ---- what the browser is given: photos ----
 
 rmSync(tmp, { recursive: true, force: true });
 mkdirSync(downloads, { recursive: true });
@@ -49,12 +49,6 @@ writeFileSync(join(tmp, 'notes.txt'), 'This is not a picture.\n');
 const large = join(tmp, 'large.jpg');
 execFileSync('convert', [upright, '-resize', '4500x6000!', '-quality', '90', large]);
 
-const run = list.Watches.find((w) => w.Name === 'camera');
-const film = join(tmp, 'camera.y4m');
-const frames = Buffer.concat(run.Sights.map((s) => readFileSync(join(fixtures, s.Frame.file))));
-execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${run.Sights[0].Frame.W}x${run.Sights[0].Frame.H}`,
-    '-r', '100/13', '-i', '-', '-pix_fmt', 'yuv420p', film], { input: frames, maxBuffer: 1 << 30 });
-
 // ---- the server and the browser ----
 
 process.argv[2] = '0'; // any port that is free
@@ -66,7 +60,6 @@ const chrome = process.env.CHROME ?? ['/usr/bin/chromium', '/usr/bin/chromium-br
 assert(chrome, 'no Chromium found: set CHROME to its path');
 const browser = spawn(chrome, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${join(tmp, 'profile')}`, '--no-first-run', '--no-default-browser-check',
-    '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${film}`,
     '--window-size=1280,800', 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsURL = await new Promise((done, failed) => {
@@ -253,7 +246,10 @@ try {
     await step('it starts, and the service worker keeps the files', async () => {
         await send('Page.navigate', { url });
         await until('the app', `document.querySelectorAll('#docbar button').length === 5`);
-        assert.match(await js(`document.querySelector('#hint').textContent`), /Scan/);
+        // A computer has no camera app: pictures are imported, and Scan does
+        // not show.
+        assert.match(await js(`document.querySelector('#hint').textContent`), /Click Import/);
+        assert.deepEqual(await js(`['Scan', 'Import'].map((label) => document.querySelector('#app button.tool[aria-label="' + label + '"]').getBoundingClientRect().width > 0)`), [false, true]);
         await until('the service worker', `navigator.serviceWorker.ready.then(() => navigator.serviceWorker.controller !== null)`);
         const kept = await js(`caches.keys().then(async (keys) => (await (await caches.open(keys[0])).keys()).length)`);
         assert(kept >= 25, `only ${kept} files are kept`);
@@ -400,7 +396,7 @@ try {
         assert.equal(await js(`location.href`), url);
         assert.equal(await pages(), 0);
         assert.equal(await js(`navigator.serviceWorker.controller !== null`), true);
-        assert.match(await js(`document.querySelector('#hint').textContent`), /Scan/);
+        assert.match(await js(`document.querySelector('#hint').textContent`), /Click Import/);
     });
 
     await step('and imports a photo there', async () => {
@@ -420,45 +416,6 @@ try {
         timings.push(`a photo of 4500 by 6000 became a page in ${Date.now() - from} ms`);
         await click(tool('Delete'));
         await until('one page', `document.querySelectorAll('.thumb').length === 1`);
-    });
-
-    await step('the camera sees a sheet of paper, and takes the picture by itself', async () => {
-        await click(tool('Scan'));
-        await until('the camera', `document.querySelector('#video').videoWidth > 0`);
-        assert.equal(await js(`document.querySelector('${tool('Take Picture')}') !== null`), true);
-        // Next to the picture of the camera: Take Picture, and at its right Done.
-        assert.deepEqual(await js(`[...document.querySelectorAll('#actions button')].map((b) => b.textContent)`), ['Take Picture', 'Done']);
-        const seen = new Set();
-        const from = Date.now();
-        const end = from + 40_000;
-        while (await pages() < 2) {
-            assert(Date.now() < end, `no picture was taken, the camera said: ${[...seen].join(' | ')}`);
-            const text = (await banner()).replace(/\d+%/, '%');
-            if (!seen.has(text)) {
-                seen.add(text);
-                if (text.startsWith('Hold still... %')) await picture('camera');
-            }
-            await sleep(50);
-        }
-        timings.push(`the camera made a page ${Date.now() - from} ms after it was turned on`);
-        assert([...seen].some((t) => t.startsWith('Hold still')), `the camera said: ${[...seen].join(' | ')}`);
-        await click('#actions button.primary'); // Done
-        await until('the camera off', `document.querySelector('#video').hidden && document.querySelector('#video').srcObject === null`);
-        const page = await shown();
-        assert(page.w < page.h, 'the page of the camera lies on its side');
-        await picture('camera-scanned');
-    });
-
-    await step('the camera takes a picture when Take Picture is clicked', async () => {
-        const before = await pages();
-        await setting('input[name=auto]');
-        assert.equal(await js(`JSON.parse(localStorage.getItem('docscan')).auto`), false);
-        await click(tool('Scan'));
-        await until('the camera to see paper', `/Press Space/.test(document.querySelector('#banner span').textContent)`, 30_000);
-        await click('#actions button:not(.primary)'); // Take Picture
-        await until('one more page', `document.querySelectorAll('.thumb').length === ${before + 1}`, 40_000);
-        await click('#actions button.primary'); // Done
-        await shown();
     });
 
     await step('and all of it is saved as a PDF file, still without a server', async () => {
@@ -501,9 +458,10 @@ try {
         assert(apart(page, imported) < 1, `the page is ${apart(page, imported)} grey levels from the one that was imported`);
         await click(tool('Delete'));
         await until('one page', `document.querySelectorAll('.thumb').length === 1`);
-        // The camera was not used as a webcam, and nothing is there for one.
-        assert.equal(await js(`document.querySelector('#video').srcObject === null && document.querySelector('#actions').hidden`), true);
-        assert.equal(await js(`document.querySelector('${tool('Scan')}') !== null && document.querySelector('${tool('Take Picture')}') === null`), true);
+        // Scan shows here, and there is no picture of a camera in the page:
+        // that is for the camera app.
+        assert.equal(await js(`document.querySelector('${tool('Scan')}').getBoundingClientRect().width > 0`), true);
+        assert.equal(await js(`document.querySelector('video') === null && document.querySelector('#actions').hidden`), true);
     });
 
     await step('the size of a phone: the buttons that scan are below', async () => {
@@ -568,11 +526,9 @@ try {
         assert.deepEqual([again.x, again.y, again.w, again.h], [fits.x, fits.y, fits.w, fits.h]);
     });
 
-    await step('a phone: the settings have nothing for a webcam, and About fills the screen', async () => {
+    await step('a phone: About fills the screen', async () => {
         await click(tool('Settings'));
         await until('the settings', `document.querySelector('#settings').open`);
-        const webcam = await js(`[...document.querySelectorAll('#settings .no-touch')].map((e) => getComputedStyle(e).display)`);
-        assert.deepEqual(webcam, ['none', 'none']);
         await picture('phone-settings');
         await click('#about');
         await until('About', `document.querySelector('#help').open && !document.querySelector('#settings').open`);

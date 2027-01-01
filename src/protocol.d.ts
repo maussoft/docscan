@@ -1,5 +1,5 @@
-// What the window and its workers tell each other. The window asks, with a
-// number, and a worker answers with that number and a result or an error.
+// What the window and its worker tell each other. The window asks, with a
+// number, and the worker answers with that number and a result or an error.
 
 export type Mode = 'color' | 'gray' | 'bw';
 
@@ -40,28 +40,6 @@ export interface Picture {
     h: number;
 }
 
-// FrameData is a picture of the camera that was collected, on its way from
-// the worker that watches the camera to the worker that makes the pages.
-export interface FrameData {
-    data: ArrayBuffer;
-    w: number;
-    h: number;
-    n: number;
-    quad: number[] | null;
-    sharp: number;
-}
-
-// SightInfo is what is seen in a picture of the camera.
-export interface SightInfo {
-    w: number;       // the size of the picture
-    h: number;
-    quad: number[];  // where the paper is on it
-    found: boolean;
-    progress: number;
-    taken: boolean;
-    frames: FrameData[] | null; // set once there is a picture to make a page of
-}
-
 export interface SavedFile {
     name: string;
     blob: Blob;
@@ -75,9 +53,7 @@ export interface Saved {
 }
 
 export type Request =
-    // the worker of the document
     | { op: 'import'; file: Blob; settings: Settings }
-    | { op: 'picture'; frames: FrameData[]; settings: Settings }
     | { op: 'turn'; right: boolean }
     | { op: 'crop'; x0: number; y0: number; x1: number; y1: number }
     | { op: 'corners'; quad: number[]; paper: string }
@@ -93,10 +69,7 @@ export type Request =
     | { op: 'state' }
     | { op: 'view'; page: number; w: number; h: number; source: boolean }
     | { op: 'save'; format: 'pdf' | 'png'; name: string }
-    | { op: 'png'; page: number }
-    // the worker of the camera
-    | { op: 'look'; frame: ImageBitmap; now: number; force: boolean; auto: boolean }
-    | { op: 'reset' };
+    | { op: 'png'; page: number };
 
 export interface Call {
     id: number;

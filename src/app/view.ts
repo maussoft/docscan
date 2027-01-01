@@ -1,17 +1,16 @@
 // The largest part of the window: the page that is shown, as large as fits,
-// the picture that it comes from with the corners of the paper, or what the
-// camera sees. Two fingers, or Ctrl and the wheel of the mouse, make the page
-// larger, to see how well it was scanned.
+// or the picture that it comes from with the corners of the paper. Two
+// fingers, or Ctrl and the wheel of the mouse, make the page larger, to see
+// how well it was scanned.
 
-import type { PageInfo, Picture, SightInfo } from '../protocol.js';
+import type { PageInfo, Picture } from '../protocol.js';
 
 export type Tool = 'none' | 'crop' | 'corners';
 
 // Host is what the view asks of the app.
 export interface Host {
-    page(): PageInfo | null; // the page that is shown, null when there is none or the camera is on
+    page(): PageInfo | null; // the page that is shown, null when there is none
     tool(): Tool;
-    live(): boolean;         // the camera is on
     locked(): boolean;       // pages are still to come: the mouse does nothing
     picture(id: number, w: number, h: number, source: boolean): Promise<Picture>;
     crop(x0: number, y0: number, x1: number, y1: number): void;
@@ -50,7 +49,6 @@ function validQuad(q: number[]): boolean {
 
 export class View {
     private root = document.querySelector<HTMLElement>('#view')!;
-    readonly video = document.querySelector<HTMLVideoElement>('#video')!;
     private canvas = document.querySelector<HTMLCanvasElement>('#page')!;
     private overlay = document.querySelector<HTMLCanvasElement>('#overlay')!;
     private hintText = document.querySelector<HTMLElement>('#hint')!;
@@ -83,11 +81,8 @@ export class View {
     private held = -1;      // the corner that is moved, -1 for none
     private grip = { x: 0, y: 0 }; // from where it is held to where it is
 
-    private sight: SightInfo | null = null;
-
     constructor(private host: Host) {
         new ResizeObserver(() => this.refresh()).observe(this.root);
-        this.video.addEventListener('resize', () => this.draw());
         this.root.addEventListener('pointerdown', (e) => this.down(e));
         this.root.addEventListener('pointermove', (e) => this.move(e));
         this.root.addEventListener('pointerup', (e) => this.up(e));
@@ -103,12 +98,10 @@ export class View {
         matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.draw());
     }
 
-    // refresh shows the document, the corners or the camera as they are now.
+    // refresh shows the document or the corners as they are now.
     refresh(): void {
         const p = this.host.page();
         const corners = this.host.tool() === 'corners';
-        this.video.hidden = !this.host.live();
-        if (!this.host.live()) this.sight = null;
         if (p === null) {
             this.canvas.hidden = true;
             this.shown = this.wanted = '';
@@ -203,23 +196,16 @@ export class View {
         this.settle = setTimeout(() => this.refresh(), 120);
     }
 
-    // see shows where the paper is in what the camera sees.
-    see(s: SightInfo | null): void {
-        this.sight = s;
-        this.draw();
-    }
-
     // hint tells what to do when there are no pages.
     hint(text: string): void {
         this.hintText.textContent = text;
         this.hintText.hidden = text === '';
     }
 
-    // banner shows a text at the bottom, with how far something is.
-    banner(text: string, progress = 0): void {
+    // banner shows a text at the bottom.
+    banner(text: string): void {
         this.bannerBox.hidden = text === '';
         this.bannerBox.querySelector('span')!.textContent = text;
-        this.bannerBox.querySelector('i')!.style.width = progress > 0 && progress < 1 ? `calc(${progress} * (100% - 16px))` : '0';
     }
 
     // actions shows the buttons for what is being done, at the top right.
@@ -470,7 +456,7 @@ export class View {
         if (boxing && x1 - x0 >= least && y1 - y0 >= least) this.host.crop(x0, y0, x1, y1);
     }
 
-    // ---- what is drawn over the page or the camera ----
+    // ---- what is drawn over the page ----
 
     private draw(): void {
         const w = this.root.clientWidth, h = this.root.clientHeight;
@@ -492,16 +478,6 @@ export class View {
             ctx.strokeStyle = stroke;
             ctx.stroke();
         };
-        if (this.host.live()) {
-            // The paper that the camera sees: the video is as large as fits.
-            const s = this.sight;
-            if (s === null || !s.found) return;
-            const [vw, vh] = fitIn(s.w, s.h, w, h);
-            const x = (w - vw) / 2, y = (h - vh) / 2;
-            const pts = [0, 1, 2, 3].map((i) => ({ x: x + s.quad[i * 2] / s.w * vw, y: y + s.quad[i * 2 + 1] / s.h * vh }));
-            outline(pts, 4, colour(s.progress > 0 || s.taken ? '--taken' : '--found'));
-            return;
-        }
         if (this.canvas.hidden || this.host.page() === null) return;
         const r = this.rect;
         if (this.boxing) {

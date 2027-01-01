@@ -17,8 +17,7 @@ const minStep = 4;      // how much the paper differs from what it lies on
 const maxLines = 60;    // the lines that are tried as a side
 const maxSheets = 10;   // the sheets of lines that are looked at closer
 const across = 3;       // how far from a side the colours are compared
-export const enough = -3; // the least value of what is taken for a sheet
-export const sure = -1.5; // and of what is a sheet for sure
+const enough = -3;      // the least value of what is taken for a sheet
 
 const zeroQuad = (): Quad => [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 0 }];
 
@@ -31,7 +30,7 @@ export function detect(src: Bitmap): { quad: Quad; found: boolean } {
 
 // find finds what looks most like a sheet of paper in a photo, and tells how
 // much it does: see value. Without anything the value is very low.
-export function find(src: Bitmap): { quad: Quad; value: number } {
+function find(src: Bitmap): { quad: Quad; value: number } {
     if (src.w < 64 || src.h < 64) return { quad: zeroQuad(), value: -Infinity };
     const long = Math.max(src.w, src.h);
     let w = src.w, h = src.h;

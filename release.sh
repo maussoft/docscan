@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# sudo apt install chromium ffmpeg imagemagick poppler-utils
+# sudo apt install chromium imagemagick poppler-utils
 #
 # Releases docscan to the website of Maussoft:
 #

@@ -1,9 +1,8 @@
-// docscan: scans paper with the camera of a phone or a computer. This is the
-// window: the buttons, the pages and the dialogs. The work is done by two
-// workers, see src/worker.
+// docscan: scans paper with the camera of a phone. This is the window: the
+// buttons, the pages and the dialogs. The work is done by a worker, see
+// src/worker.
 
-import type { DocState, Mode, PageInfo, Picture, Request, Saved, Settings, SightInfo } from '../protocol.js';
-import { Camera, cameras } from './camera.js';
+import type { DocState, Mode, PageInfo, Picture, Request, Saved, Settings } from '../protocol.js';
 import { anyOpen, ask, askSave, tell } from './dialogs.js';
 import { canShare, copyImage, download, share } from './files.js';
 import { Icon, icon } from './icons.js';
@@ -16,13 +15,10 @@ import { Client } from './workers.js';
 const $ = <T extends HTMLElement>(what: string) => document.querySelector<T>(what)!;
 
 const docs = new Client('document'); // has the document, and makes the pages and the files
-const eyes = new Client('camera');   // looks for paper in what the camera sees
 
 const prefs = loadPrefs();
 let doc: DocState = { pages: [], current: 0, canUndo: false, canRedo: false };
 let tool: Tool = 'none';
-let camera: Camera | null = null; // set while the camera is on
-let making = 0;      // the pages that are being made of pictures of the camera
 let working = 0;     // what was asked of the document and is not done yet
 let slow = false;    // and it takes long enough to say so
 let job: { text: string; cancelled: boolean } | null = null; // pictures are imported, or files are made
@@ -34,24 +30,23 @@ let noteTimer = 0;
 // A browser that is too old has not got what the workers need.
 const tooOld = typeof OffscreenCanvas === 'undefined' || typeof CompressionStream === 'undefined' || typeof createImageBitmap === 'undefined';
 
-// On a phone things are tapped, and there is no keyboard.
+// On a phone things are tapped, there is no keyboard, and there is a camera
+// app that takes the photos.
 const touch = matchMedia('(pointer: coarse)').matches;
-// What is only for a webcam, or only for the camera app of a phone, shows by
-// this (see app.css).
+// What is only for a phone, or only for a computer, shows by this (see
+// app.css).
 document.documentElement.classList.toggle('touch', touch);
 
 const settings = (): Settings => ({ dpi: prefs.dpi, mode: prefs.mode, paper: prefs.paper });
 
-// page is the page that is shown, null when there is none or when the camera
-// is shown.
+// page is the page that is shown, null when there is none.
 function page(): PageInfo | null {
-    return camera !== null ? null : doc.pages[doc.current] ?? null;
+    return doc.pages[doc.current] ?? null;
 }
 
 const view = new View({
     page,
     tool: () => tool,
-    live: () => camera !== null,
     locked: () => job !== null,
     picture: (id, w, h, source) => docs.call<Picture>({ op: 'view', page: id, w, h, source }),
     crop: (x0, y0, x1, y1) => change({ op: 'crop', x0, y0, x1, y1 }),
@@ -74,14 +69,15 @@ interface Command {
     allowed: () => boolean;
     on?: () => boolean; // it shows as being on
     desk?: boolean;     // not on a phone
+    touch?: boolean;    // only where things are tapped
 }
 
 const commands: Record<string, Command> = {
-    scan: { icon: 'scan', label: 'Scan', tip: touch ? 'Take a photo of a sheet of paper' : 'Turn the camera on (Space)', run: scan, allowed: () => job === null && !tooOld },
+    scan: { icon: 'scan', label: 'Scan', tip: 'Take a photo of a sheet of paper', run: scan, allowed: () => touch && job === null && !tooOld, touch: true },
     import: { icon: 'import', label: 'Import', tip: 'Add pictures of paper (Ctrl+O)', run: () => $<HTMLInputElement>('#files').click(), allowed: () => job === null && !tooOld },
     settings: { icon: 'settings', label: 'Settings', tip: 'Colours, resolution and paper size', run: openSettings, allowed: () => true },
-    new: { icon: 'new', label: 'New', tip: 'Begin a new document', run: newDocument, allowed: () => job === null && making === 0 && (doc.pages.length > 0 || doc.canUndo) },
-    save: { icon: 'save', label: 'Save', tip: 'Save the pages as PDF or PNG (Ctrl+S)', run: () => { save(); }, allowed: () => job === null && making === 0 && doc.pages.length > 0 },
+    new: { icon: 'new', label: 'New', tip: 'Begin a new document', run: newDocument, allowed: () => job === null && (doc.pages.length > 0 || doc.canUndo) },
+    save: { icon: 'save', label: 'Save', tip: 'Save the pages as PDF or PNG (Ctrl+S)', run: () => { save(); }, allowed: () => job === null && doc.pages.length > 0 },
     copy: { icon: 'copy', label: 'Copy', tip: 'Copy the page (Ctrl+C)', run: copy, allowed: () => job === null && page() !== null, desk: true },
     turnLeft: { icon: 'turnLeft', label: 'Turn Left', tip: 'Turn the page to the left (L)', run: () => change({ op: 'turn', right: false }), allowed: () => job === null && page() !== null },
     turnRight: { icon: 'turnRight', label: 'Turn Right', tip: 'Turn the page to the right (R)', run: () => change({ op: 'turn', right: true }), allowed: () => job === null && page() !== null },
@@ -117,8 +113,9 @@ function fill(bar: HTMLElement, ids: string[], labels: boolean): void {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'tool';
-        b.classList.toggle('main', id === 'scan');
+        b.classList.toggle('main', id === (touch ? 'scan' : 'import'));
         b.classList.toggle('desk', !!c.desk);
+        b.classList.toggle('only-touch', !!c.touch);
         b.title = c.tip;
         b.setAttribute('aria-label', c.label);
         const picture = icon(c.icon);
@@ -136,7 +133,7 @@ function fill(bar: HTMLElement, ids: string[], labels: boolean): void {
         }
         b.addEventListener('click', (e) => {
             // After a click the keys are for the window again, not for the
-            // button: Space scans.
+            // button.
             if (e.detail > 0) b.blur();
             run(id);
         });
@@ -149,18 +146,6 @@ fill($('#docbar'), ['scan', 'import', 'settings', 'new', 'save'], true);
 fill($('#pagebar'), ['|', 'copy', '|', 'turnLeft', 'turnRight', 'crop', 'corners', '|', 'moveUp', 'moveDown', 'delete', '|', 'undo', 'redo', '-', 'help'], false);
 
 // ---- what shows ----
-
-// liveText tells what to do while the camera is on.
-function liveText(c: Camera): [string, number] {
-    const s = c.sight;
-    if (!c.started || s === null) return ['Starting the camera...', 0];
-    if (s.progress > 0 && s.frames === null && !s.taken) return [`Hold still... ${Math.floor(s.progress * 100)}%`, s.progress];
-    if (making > 0) return ['Making the page...', 0];
-    if (s.taken) return ['Done. Put the next sheet under the camera, or press Esc to stop.', 0];
-    if (!s.found) return ['Put a sheet of paper under the camera, on something of another colour.', 0];
-    if (!prefs.auto) return ['Press Space to take the picture.', 0];
-    return ['Hold still...', 0];
-}
 
 let lastActions = '';
 
@@ -175,37 +160,24 @@ function update(): void {
             b.setAttribute('aria-pressed', String(c.on()));
         }
     }
-    const scanButton = buttons.get('scan')!;
-    const label = camera !== null ? 'Take Picture' : 'Scan';
-    if (scanButton.lastElementChild!.textContent !== label) {
-        scanButton.lastElementChild!.textContent = label;
-        scanButton.setAttribute('aria-label', label);
-        scanButton.title = camera !== null ? 'Take a picture now (Space)' : commands.scan.tip;
-        scanButton.replaceChild(icon(camera !== null ? 'camera' : 'scan'), scanButton.firstElementChild!);
-    }
 
-    let text = '', progress = 0;
+    let text = '';
     let actions: { id: string; label: string; primary?: boolean; run: () => void }[] = [];
     if (job !== null) {
         text = job.text;
         if (!job.cancelled && job.text.startsWith('Importing')) actions = [{ id: 'cancel', label: 'Cancel', run: cancel }];
-    } else if (camera !== null) {
-        [text, progress] = liveText(camera);
-        actions = [{ id: 'picture', label: 'Take Picture', run: scan }, { id: 'done', label: 'Done', primary: true, run: turnOff }];
     } else if (tool === 'corners') {
         text = touch ? 'Drag the corners to those of the paper.' : 'Drag the corners to those of the paper. Enter applies, Esc cancels.';
         actions = [{ id: 'cancel', label: 'Cancel', run: cancel }, { id: 'apply', label: 'Apply', primary: true, run: applyCorners }];
     } else if (tool === 'crop') {
         text = touch ? 'Drag a box around what is to stay.' : 'Drag a box around what is to stay. Esc cancels.';
         actions = [{ id: 'cancel', label: 'Cancel', run: cancel }];
-    } else if (making > 0) {
-        text = 'Making the page...';
     } else if (slow) {
         text = 'Working...';
     } else if (note !== '') {
         text = note;
     }
-    view.banner(text, progress);
+    view.banner(text);
     // The buttons are only made again when they are other ones: a click on
     // one that is replaced meanwhile is lost.
     const key = actions.map((a) => a.id).join();
@@ -217,17 +189,17 @@ function update(): void {
     let hint = '';
     if (tooOld) {
         hint = 'This browser is too old for docscan.\n\nIt works in Chrome, Edge, Firefox and Safari of the last years.';
-    } else if (doc.pages.length === 0 && camera === null && job === null) {
+    } else if (doc.pages.length === 0 && job === null) {
         hint = touch
             ? 'Tap Scan and take a photo of a sheet of paper.\n\nOr import photos: the paper is cut out of them.'
-            : 'Click Scan and put a sheet of paper under the camera.\n\nOr drop pictures here: the paper is cut out of them.';
+            : 'Click Import and choose photos of paper, or drop them here.\n\nThe paper is cut out of them.';
     }
     view.hint(hint);
 }
 
 // show shows the document as it is now.
 function show(): void {
-    strip.show(doc, camera === null);
+    strip.show(doc);
     view.refresh();
     update();
 }
@@ -286,14 +258,12 @@ async function change(request: Request): Promise<void> {
 
 async function selectPage(index: number): Promise<void> {
     if (index < 0 || index >= doc.pages.length || job !== null) return;
-    stopCamera();
     tool = 'none';
     doc = await docs.call<DocState>({ op: 'select', index });
     show();
 }
 
 async function newDocument(): Promise<void> {
-    turnOff();
     if (!await confirmSave()) return;
     doc = await docs.call<DocState>({ op: 'new' });
     dirty = false;
@@ -340,75 +310,16 @@ function cancel(): void {
         view.drop();
     } else if (tool !== 'none') {
         setTool('none');
-    } else {
-        turnOff();
     }
 }
 
 // ---- the camera ----
 
-// scan scans a sheet of paper. A phone or a tablet takes a photo of it with
-// its own camera app, which has more pixels than what it gives a browser to
-// show, and focuses by itself. Elsewhere the camera is a webcam: it is turned
-// on and watched, and once it is on scan takes a picture now.
+// scan scans a sheet of paper: the camera app of the phone takes a photo of
+// it. That has more pixels than what a camera gives a browser to show, and it
+// focuses by itself. The photo comes back as a file: see importFiles.
 function scan(): void {
-    if (touch) {
-        $<HTMLInputElement>('#photo').click();
-        return;
-    }
-    if (camera !== null) {
-        camera.force();
-        return;
-    }
-    tool = 'none';
-    const c: Camera = new Camera(view.video, eyes, () => prefs.auto, (s) => seen(c, s), (err) => {
-        if (camera !== c) return;
-        turnOff();
-        warn('', err);
-    });
-    camera = c;
-    show();
-    c.start(prefs.camera).then(() => {
-        if (camera === c) update();
-    }, (err) => {
-        if (camera !== c) return;
-        turnOff();
-        warn('', err);
-    });
-}
-
-// seen is told what is in a picture of the camera. Of the pictures that were
-// collected a page is made, while the camera goes on looking.
-function seen(c: Camera, s: SightInfo): void {
-    if (s.frames !== null) {
-        making++;
-        navigator.vibrate?.(60);
-        docs.call<DocState>({ op: 'picture', frames: s.frames, settings: settings() }, s.frames.map((f) => f.data)).then((state) => {
-            making--;
-            changed(state);
-        }, (err) => {
-            making--;
-            update();
-            warn('The page could not be made.', err);
-        });
-    }
-    if (camera !== c) return;
-    view.see(s);
-    update();
-}
-
-function stopCamera(): void {
-    if (camera === null) return;
-    camera.stop();
-    camera = null;
-    view.see(null);
-}
-
-// turnOff turns the camera off, when it is on, and shows the page again.
-function turnOff(): void {
-    if (camera === null) return;
-    stopCamera();
-    show();
+    $<HTMLInputElement>('#photo').click();
 }
 
 // ---- pictures that were taken before ----
@@ -422,7 +333,6 @@ async function importFiles(files: File[]): Promise<void> {
         tell('Only pictures can be imported: JPEG or PNG files.');
         return;
     }
-    stopCamera();
     tool = 'none';
     const mine = job = { text: '', cancelled: false };
     const failed: string[] = [];
@@ -453,7 +363,6 @@ function today(): string {
 // whether that was done.
 async function save(): Promise<boolean> {
     if (!commands.save.allowed()) return false;
-    turnOff();
     $('#png-label').textContent = doc.pages.length > 1 ? 'PNG, a picture of every page, in a ZIP file' : 'PNG, a picture of the page';
     const choice = await askSave(name || `Scan ${today()}`, prefs.format, canShare());
     if (choice === null) return false;
@@ -514,19 +423,7 @@ function openSettings(): void {
     field<RadioNodeList>('mode').value = prefs.mode;
     field<HTMLSelectElement>('dpi').value = String(prefs.dpi);
     field<HTMLSelectElement>('paper').value = prefs.paper;
-    field<HTMLInputElement>('auto').checked = prefs.auto;
-    if (!touch) listCameras();
     $<HTMLDialogElement>('#settings').showModal();
-}
-
-// listCameras lets a camera be chosen when there is more than one.
-async function listCameras(): Promise<void> {
-    const list = await cameras();
-    const select = field<HTMLSelectElement>('camera');
-    $('#camera-row').hidden = list.length < 2;
-    const first = new Option('Automatic', '');
-    select.replaceChildren(first, ...list.map((d, i) => new Option(d.label || `Camera ${i + 1}`, d.deviceId)));
-    select.value = list.some((d) => d.deviceId === prefs.camera) ? prefs.camera : '';
 }
 
 settingsForm.addEventListener('change', (e) => {
@@ -548,16 +445,6 @@ settingsForm.addEventListener('change', (e) => {
         case 'paper':
             prefs.paper = t.value;
             also({ op: 'paper', paper: prefs.paper });
-            break;
-        case 'auto':
-            prefs.auto = (t as HTMLInputElement).checked;
-            break;
-        case 'camera':
-            prefs.camera = t.value;
-            if (camera !== null) { // the other camera, from now
-                stopCamera();
-                scan();
-            }
             break;
     }
     keepPrefs(prefs);
@@ -634,10 +521,6 @@ addEventListener('keydown', (e) => {
     const onButton = e.target instanceof HTMLButtonElement;
     let id = '';
     switch (e.key) {
-        case ' ':
-            if (onButton) return; // Space presses the button
-            id = 'scan';
-            break;
         case 'Escape':
             e.preventDefault();
             cancel();
@@ -685,11 +568,6 @@ addEventListener('beforeunload', (e) => {
     if (dirty) e.preventDefault(); // the browser asks whether the pages can go
 });
 
-// A camera that nobody looks at is turned off.
-document.addEventListener('visibilitychange', () => {
-    if (document.hidden) turnOff();
-});
-
 // ---- working without a connection ----
 
 // The service worker keeps the files of docscan on the device. When there is a
@@ -699,7 +577,7 @@ if ('serviceWorker' in navigator) {
     const before = navigator.serviceWorker.controller !== null;
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!before || reloaded || doc.pages.length > 0 || doc.canUndo || camera !== null || job !== null || anyOpen()) return;
+        if (!before || reloaded || doc.pages.length > 0 || doc.canUndo || job !== null || anyOpen()) return;
         reloaded = true;
         location.reload();
     });

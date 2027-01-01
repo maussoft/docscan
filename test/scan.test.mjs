@@ -10,7 +10,6 @@ import { readFileSync } from 'node:fs';
 import { Bitmap } from '../web/js/scan/bitmap.js';
 import { detect } from '../web/js/scan/detect.js';
 import { Page } from '../web/js/scan/page.js';
-import { Watcher, merge } from '../web/js/scan/watch.js';
 
 const dir = new URL('./fixtures/', import.meta.url);
 const fixtures = JSON.parse(readFileSync(new URL('fixtures.json', dir), 'utf8'));
@@ -82,41 +81,5 @@ for (const e of fixtures.Edits) {
             case 'mode': made = page.setMode(e.Text); break;
         }
         samePage(made, e.Page);
-    });
-}
-
-for (const w of fixtures.Watches) {
-    test(`watch: ${w.Name}`, () => {
-        const watcher = new Watcher();
-        watcher.auto = w.Auto;
-        const theirs = new Map(); // what Go saw in every picture
-        let pictures = 0;
-        w.Sights.forEach((want, i) => {
-            if (want.Force) watcher.force(want.Now);
-            const frame = load(want.Frame);
-            theirs.set(frame, want);
-            const s = watcher.look(frame, want.Now);
-            assert.equal(s.found, want.Found, `step ${i}: found`);
-            assert.equal(s.taken, want.Taken, `step ${i}: taken`);
-            assert.ok(Math.abs(s.progress - want.Progress) < 1e-9, `step ${i}: progress ${s.progress}, want ${want.Progress}`);
-            if (want.Found) assert.ok(far(s.quad, want.Quad) < 0.05, `step ${i}: a corner is ${far(s.quad, want.Quad).toFixed(3)} pixels off`);
-            assert.equal(s.frames !== null, want.Picture !== null, `step ${i}: a picture`);
-            if (s.frames === null) return;
-            pictures++;
-            // With the corners that Go found the picture is the same, byte
-            // for byte.
-            const same = s.frames.map((f) => ({ ...f, quad: f.quad && theirs.get(f.bits).Quad.map((p) => ({ x: p.X, y: p.Y })) }));
-            assert.equal(differ(merge(same).bits, want.Picture.Bits, 0), 0, 'the picture differs');
-            // With its own corners, which are a hair off, some pixels are a
-            // level off: putting pictures on each other stops when it is
-            // near enough, and that is a step earlier or later. Making the
-            // picture sharper makes that three levels.
-            const m = merge(s.frames);
-            assert.equal(m.found, want.Picture.Found, 'paper in the picture');
-            assert.ok(far(m.quad, want.Picture.Quad) < 0.05, `a corner of the picture is ${far(m.quad, want.Picture.Quad).toFixed(3)} pixels off`);
-            const part = differ(m.bits, want.Picture.Bits, 3);
-            assert.ok(part < 0.001, `${(part * 100).toFixed(3)}% of the picture differs`);
-        });
-        assert.equal(pictures, 1, 'pictures taken');
     });
 }

@@ -100,7 +100,7 @@ export function aspect(q: Quad, w: number, h: number): number {
     }
     // The focal length of the lens follows from the corners too, but only
     // when the sheet is at an angle in both directions. Otherwise that of a
-    // usual phone or webcam is near enough.
+    // usual phone is near enough.
     const long = Math.max(w, h);
     let f2 = -(n2[0] * n3[0] + n2[1] * n3[1]) / (n2[2] * n3[2]);
     if (Math.abs(n2[2]) < 0.04 || Math.abs(n3[2]) < 0.04 || !(f2 > 0.5 * 0.5 * long * long && f2 < 2 * 2 * long * long)) {
@@ -111,20 +111,4 @@ export function aspect(q: Quad, w: number, h: number): number {
         return (dist(q[0], q[1]) + dist(q[3], q[2])) / (dist(q[0], q[3]) + dist(q[1], q[2]));
     }
     return r;
-}
-
-// unmap is the other way around: the place on the sheet of a place on the
-// picture, as the numbers to work it out with. See unmapAt.
-export function unmap(q: Quad): Float64Array {
-    const [a, b, c, d, e, f, g, h] = homography(q);
-    return Float64Array.of(
-        e - f * h, c * h - b, b * f - c * e,
-        f * g - d, a - c * g, c * d - a * f,
-        d * h - e * g, b * g - a * h, a * e - b * d,
-    );
-}
-
-export function unmapAt(k: Float64Array, x: number, y: number): [number, number] {
-    const w = k[6] * x + k[7] * y + k[8];
-    return [(k[0] * x + k[1] * y + k[2]) / w, (k[3] * x + k[4] * y + k[5]) / w];
 }
