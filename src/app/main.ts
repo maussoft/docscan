@@ -87,7 +87,7 @@ const commands: Record<string, Command> = {
     delete: { icon: 'delete', label: 'Delete', tip: 'Delete the page (Del)', run: () => change({ op: 'delete' }), allowed: () => job === null && page() !== null },
     undo: { icon: 'undo', label: 'Undo', tip: 'Undo (Ctrl+Z)', run: () => change({ op: 'undo' }), allowed: () => job === null && doc.canUndo, desk: true },
     redo: { icon: 'redo', label: 'Redo', tip: 'Redo (Ctrl+Y)', run: () => change({ op: 'redo' }), allowed: () => job === null && doc.canRedo, desk: true },
-    help: { icon: 'info', label: 'About', tip: 'About docscan (F1)', run: () => $<HTMLDialogElement>('#help').showModal(), allowed: () => true, desk: true },
+    help: { icon: 'info', label: 'About', tip: 'About docscan (F1)', run: () => $<HTMLDialogElement>('#help').showModal(), allowed: () => true },
 };
 
 const buttons = new Map<string, HTMLButtonElement>();
@@ -453,10 +453,6 @@ settingsForm.addEventListener('change', (e) => {
     update();
 });
 
-$('#about').addEventListener('click', () => {
-    $<HTMLDialogElement>('#settings').close();
-    $<HTMLDialogElement>('#help').showModal();
-});
 $('#version').textContent = version;
 
 // ---- installing ----

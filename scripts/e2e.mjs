@@ -547,7 +547,7 @@ try {
         // Undo and redo are for a computer: a phone shows no buttons for them.
         // Nor for moving a page, which is held and dragged there.
         assert.deepEqual(await js(`['Undo', 'Redo', 'Move Up', 'Move Down'].map((l) => document.querySelector('#app button.tool[aria-label="' + l + '"]').getBoundingClientRect().width)`), [0, 0, 0, 0]);
-        assert.deepEqual(await js(`[...document.querySelectorAll('#pagebar button.tool')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.getAttribute('aria-label'))`), ['Turn Left', 'Turn Right', 'Corners', 'Delete']);
+        assert.deepEqual(await js(`[...document.querySelectorAll('#pagebar button.tool')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.getAttribute('aria-label'))`), ['Turn Left', 'Turn Right', 'Corners', 'Delete', 'About']);
         await picture('phone-page');
     });
 
@@ -655,12 +655,23 @@ try {
         assert.deepEqual([again.x, again.y, again.w, again.h], [fits.x, fits.y, fits.w, fits.h]);
     });
 
-    await step('a phone: About fills the screen', async () => {
+    await step('a phone: About is the last button above the page, and fills the screen', async () => {
+        // It is not in the settings.
         await click(tool('Settings'));
         await until('the settings', `document.querySelector('#settings').open`);
+        assert.equal(await js(`[...document.querySelectorAll('#settings button')].some((b) => b.textContent === 'About')`), false);
         await picture('phone-settings');
-        await click('#about');
-        await until('About', `document.querySelector('#help').open && !document.querySelector('#settings').open`);
+        await click('#settings button[value=close]');
+        await until('the settings closed', `!document.querySelector('#settings').open`);
+        // It is at the right end of the bar, with every other button at its left.
+        const bar = await js(`(() => {
+            const shown = [...document.querySelectorAll('#pagebar button.tool')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
+            const about = document.querySelector('${tool('About')}').getBoundingClientRect();
+            return { right: about.right, left: about.left, others: shown.filter((r) => r.left !== about.left).map((r) => r.right), disabled: document.querySelector('${tool('About')}').disabled };
+        })()`);
+        assert(bar.right > 370 && bar.right <= 390 && bar.others.length === 4 && bar.others.every((r) => r <= bar.left + 0.5) && !bar.disabled, JSON.stringify(bar));
+        await click(tool('About'));
+        await until('About', `document.querySelector('#help').open`);
         const about = await js(`(() => {
             const r = (s) => document.querySelector(s).getBoundingClientRect().toJSON();
             const logo = document.querySelector('#help img');
