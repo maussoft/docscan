@@ -9,7 +9,14 @@ export interface Choice {
 function show(dialog: HTMLDialogElement): Promise<string> {
     return new Promise((done) => {
         dialog.returnValue = '';
-        dialog.addEventListener('close', () => done(dialog.returnValue), { once: true });
+        const closed = () => {
+            // A dialog tells that it was closed a moment after it was: when it
+            // is open again by then, that is not about this time.
+            if (dialog.open) return;
+            dialog.removeEventListener('close', closed);
+            done(dialog.returnValue);
+        };
+        dialog.addEventListener('close', closed);
         dialog.showModal();
     });
 }
