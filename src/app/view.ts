@@ -1,6 +1,7 @@
 // The largest part of the window: the page that is shown, as large as fits,
 // the picture that it comes from with the corners of the paper, or what the
-// camera sees.
+// camera sees. Two fingers, or Ctrl and the wheel of the mouse, make the page
+// larger, to see how well it was scanned.
 
 import type { PageInfo, Picture, SightInfo } from '../protocol.js';
 
@@ -23,6 +24,9 @@ interface Rect {
     w: number;
     h: number;
 }
+
+const margin = 16;      // around a picture that is as large as fits
+const maxCanvas = 12e6; // pixels of the picture that is shown: more is too much for a phone
 
 // fitIn is the largest size of a shape that fits in a room.
 function fitIn(w: number, h: number, roomW: number, roomH: number): [number, number] {
@@ -57,6 +61,18 @@ export class View {
     private wanted = ''; // and the one that was asked for
     private full = { w: 1, h: 1 }; // the size of what is shown, in its own pixels
     private rect: Rect = { x: 0, y: 0, w: 0, h: 0 }; // where it is in the view
+    private fit: Rect = { x: 0, y: 0, w: 0, h: 0 };  // and where when it is as large as fits
+
+    private zoom = 1;             // how many times larger than that it is shown
+    private pan = { x: 0, y: 0 }; // and how far from the middle of the view
+    private zoomOf = '';          // the picture that this is about
+    private fingers = new Map<number, { x: number; y: number }>(); // what is down on the view, and where
+    private spread = 0;           // how far two fingers are apart, 0 when there are no two
+    private middle = { x: 0, y: 0 }; // and the place between them
+    private moving = false;       // one finger, or the mouse, moves the picture
+    private moved = 0;            // and how far it went
+    private tap = { at: 0, x: 0, y: 0 }; // the tap before this one
+    private settle = 0;           // the timer of sharpen
 
     private boxing = false; // a box is being drawn
     private boxFrom = { x: 0, y: 0 }; // in pixels of the page
@@ -73,16 +89,16 @@ export class View {
         new ResizeObserver(() => this.refresh()).observe(this.root);
         this.video.addEventListener('resize', () => this.draw());
         this.root.addEventListener('pointerdown', (e) => this.down(e));
-        this.root.addEventListener('pointermove', (e) => {
-            if (this.dragging) this.move(e);
-            else this.cursor(e);
+        this.root.addEventListener('pointermove', (e) => this.move(e));
+        this.root.addEventListener('pointerup', (e) => this.up(e));
+        this.root.addEventListener('pointercancel', (e) => {
+            this.fingers.delete(e.pointerId);
+            this.spread = 0;
+            this.moving = false;
+            this.drop();
+            this.sharpen();
         });
-        this.root.addEventListener('pointerup', (e) => {
-            if (!this.dragging) return;
-            this.move(e);
-            this.up();
-        });
-        this.root.addEventListener('pointercancel', () => this.drop());
+        this.root.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
         this.root.addEventListener('contextmenu', (e) => e.preventDefault());
         matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => this.draw());
     }
@@ -107,21 +123,29 @@ export class View {
         }
         if (!corners) this.quadOf = 0;
         this.full = corners ? { w: p.srcW, h: p.srcH } : { w: p.w, h: p.h };
-        const margin = 16;
-        const [w, h] = fitIn(this.full.w, this.full.h, this.root.clientWidth - 2 * margin, this.root.clientHeight - 2 * margin);
-        this.rect = { x: (this.root.clientWidth - w) / 2, y: (this.root.clientHeight - h) / 2, w, h };
-        const s = this.canvas.style;
-        s.left = this.rect.x + 'px';
-        s.top = this.rect.y + 'px';
-        s.width = w + 'px';
-        s.height = h + 'px';
         const what = `${p.id}:${corners}`;
-        const key = `${what}:${Math.round(w * devicePixelRatio)}x${Math.round(h * devicePixelRatio)}`;
+        if (what !== this.zoomOf) { // another picture: as large as fits again
+            this.zoomOf = what;
+            this.zoom = 1;
+            this.pan = { x: 0, y: 0 };
+        }
+        const [w, h] = fitIn(this.full.w, this.full.h, this.root.clientWidth - 2 * margin, this.root.clientHeight - 2 * margin);
+        this.fit = { x: (this.root.clientWidth - w) / 2, y: (this.root.clientHeight - h) / 2, w, h };
+        this.place();
+        // The picture is asked for in the pixels of the screen that it covers,
+        // but not in more than it has, or than can be held.
+        let pw = Math.round(this.rect.w * devicePixelRatio), ph = Math.round(this.rect.h * devicePixelRatio);
+        const most = Math.min(this.full.w / pw, this.full.h / ph, Math.sqrt(maxCanvas / (pw * ph)));
+        if (most < 1) {
+            pw = Math.max(Math.round(pw * most), 1);
+            ph = Math.max(Math.round(ph * most), 1);
+        }
+        const key = `${what}:${pw}x${ph}`;
         if (!this.shown.startsWith(what + ':')) this.canvas.hidden = true; // another picture: not this one in its shape
         if (key !== this.wanted) {
             this.wanted = key;
             const size = `${this.full.w}x${this.full.h}`;
-            this.host.picture(p.id, Math.round(w * devicePixelRatio), Math.round(h * devicePixelRatio), corners).then((pic) => {
+            this.host.picture(p.id, pw, ph, corners).then((pic) => {
                 if (this.wanted !== key) return; // something else is shown by now
                 this.canvas.width = pic.w;
                 this.canvas.height = pic.h;
@@ -134,6 +158,49 @@ export class View {
             }, () => { /* the page went away while it was on its way */ });
         }
         this.draw();
+    }
+
+    // place puts the picture where it belongs: as large as fits, or larger
+    // than that and moved. It never leaves the view: a side of it that is
+    // longer than the view reaches both ends of it.
+    private place(): void {
+        const roomW = this.root.clientWidth, roomH = this.root.clientHeight;
+        this.zoom = Math.min(Math.max(this.zoom, 1), this.largest());
+        const w = this.fit.w * this.zoom, h = this.fit.h * this.zoom;
+        const free = { x: w > roomW - 2 * margin ? (w - roomW) / 2 + margin : 0, y: h > roomH - 2 * margin ? (h - roomH) / 2 + margin : 0 };
+        this.pan.x = Math.min(Math.max(this.pan.x, -free.x), free.x);
+        this.pan.y = Math.min(Math.max(this.pan.y, -free.y), free.y);
+        this.rect = { x: (roomW - w) / 2 + this.pan.x, y: (roomH - h) / 2 + this.pan.y, w, h };
+        const s = this.canvas.style;
+        s.left = this.rect.x + 'px';
+        s.top = this.rect.y + 'px';
+        s.width = w + 'px';
+        s.height = h + 'px';
+        this.canvas.dataset.zoom = String(Math.round(this.zoom * 100) / 100);
+    }
+
+    // largest is how many times larger than what fits the picture can be
+    // shown: until each of its pixels is two wide.
+    private largest(): number {
+        return Math.max(4, 2 * this.full.w / Math.max(this.fit.w, 1));
+    }
+
+    // zoomAt makes the picture so many times larger than what fits, and keeps
+    // what is at a place in the view at that place.
+    private zoomAt(x: number, y: number, zoom: number): void {
+        const u = (x - this.rect.x) / this.rect.w, v = (y - this.rect.y) / this.rect.h;
+        this.zoom = Math.min(Math.max(zoom, 1), this.largest());
+        const w = this.fit.w * this.zoom, h = this.fit.h * this.zoom;
+        this.pan = { x: x - u * w - (this.root.clientWidth - w) / 2, y: y - v * h - (this.root.clientHeight - h) / 2 };
+        this.place();
+        this.draw();
+    }
+
+    // sharpen asks for the picture in the size that it has now, once the
+    // fingers are done with it: until then the one that is there is stretched.
+    private sharpen(): void {
+        clearTimeout(this.settle);
+        this.settle = setTimeout(() => this.refresh(), 120);
     }
 
     // see shows where the paper is in what the camera sees.
@@ -187,7 +254,7 @@ export class View {
 
     // ---- the mouse, or a finger ----
 
-    private at(e: PointerEvent): { x: number; y: number } {
+    private at(e: MouseEvent): { x: number; y: number } {
         const r = this.root.getBoundingClientRect();
         return { x: e.clientX - r.left, y: e.clientY - r.top };
     }
@@ -241,16 +308,30 @@ export class View {
         if (this.usable()) {
             if (this.host.tool() === 'crop' && this.inside(x, y)) cursor = 'crosshair';
             if (this.host.tool() === 'corners' && this.corner(x, y, 18) >= 0) cursor = 'grab';
+            if (this.host.tool() === 'none' && this.zoom > 1) cursor = 'grab';
         }
         this.root.style.cursor = cursor;
     }
 
     private down(e: PointerEvent): void {
-        if (!this.usable() || this.dragging || (e.pointerType === 'mouse' && e.button !== 0)) return;
+        if (!this.usable() || (e.pointerType === 'mouse' && e.button !== 0)) return;
         const { x, y } = this.at(e);
+        this.fingers.set(e.pointerId, { x, y });
+        this.root.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        if (this.fingers.size > 1) {
+            // Two fingers stretch and move the picture, whatever the first
+            // one was doing. More fingers than two do nothing.
+            if (this.fingers.size === 2) {
+                this.drop();
+                this.moving = false;
+                this.pinch();
+            }
+            return;
+        }
         switch (this.host.tool()) {
             case 'crop':
-                if (!this.inside(x, y)) return;
+                if (!this.inside(x, y)) break;
                 this.boxing = true;
                 this.boxFrom = this.boxTo = this.onPage(x, y);
                 break;
@@ -258,35 +339,128 @@ export class View {
                 // A finger is wider than a mouse, and hides what is under it:
                 // the corner stays as far from it as it was.
                 this.held = this.corner(x, y, e.pointerType === 'mouse' ? 18 : 32);
-                if (this.held < 0) return;
+                if (this.held < 0) break;
                 const p = this.corners()[this.held];
                 this.grip = { x: p.x - x, y: p.y - y };
                 break;
             }
-            default:
-                return;
         }
-        this.root.setPointerCapture(e.pointerId);
-        e.preventDefault();
-        this.draw();
-        this.host.changed();
+        if (this.dragging) {
+            this.draw();
+            this.host.changed();
+            return;
+        }
+        // Where there is nothing to drag the picture itself is moved, which
+        // shows when it is larger than the view.
+        this.moving = true;
+        this.moved = 0;
+    }
+
+    // pinch begins with two fingers where they are now.
+    private pinch(): void {
+        const [a, b] = [...this.fingers.values()];
+        this.spread = Math.max(Math.hypot(a.x - b.x, a.y - b.y), 1);
+        this.middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     }
 
     private move(e: PointerEvent): void {
         const { x, y } = this.at(e);
-        if (this.boxing) {
+        const was = this.fingers.get(e.pointerId);
+        if (was === undefined) { // nothing is held: the mouse only passes
+            this.cursor(e);
+            return;
+        }
+        this.fingers.set(e.pointerId, { x, y });
+        if (this.spread > 0) {
+            // Larger or smaller by how far the fingers went apart, about the
+            // place between them, and along with that place.
+            const from = this.spread, at = this.middle;
+            this.pinch();
+            this.zoomAt(at.x, at.y, this.zoom * this.spread / from);
+            this.pan.x += this.middle.x - at.x;
+            this.pan.y += this.middle.y - at.y;
+            this.place();
+        } else if (this.boxing) {
             this.boxTo = this.onPage(x, y);
-        } else {
+        } else if (this.held >= 0) {
             const [u, v] = this.on(x + this.grip.x, y + this.grip.y);
             const q = this.quad.slice();
             q[this.held * 2] = u * this.full.w;
             q[this.held * 2 + 1] = v * this.full.h;
             if (validQuad(q)) this.quad = q; // it stays a sheet
+        } else if (this.moving) {
+            this.moved += Math.hypot(x - was.x, y - was.y);
+            this.pan.x += x - was.x;
+            this.pan.y += y - was.y;
+            this.place();
         }
         this.draw();
     }
 
-    private up(): void {
+    private up(e: PointerEvent): void {
+        if (!this.fingers.has(e.pointerId)) return;
+        this.move(e);
+        this.fingers.delete(e.pointerId);
+        if (this.spread > 0) {
+            // With one finger left the picture is moved on by it.
+            if (this.fingers.size >= 2) {
+                this.pinch();
+                return;
+            }
+            this.spread = 0;
+            this.moving = this.fingers.size === 1;
+            this.moved = Infinity; // this was not a tap
+            this.sharpen();
+        } else if (this.dragging) {
+            this.finish();
+        } else if (this.moving) {
+            this.moving = false;
+            if (this.moved < 8) this.tapped(this.at(e));
+            this.sharpen();
+        }
+    }
+
+    // tapped is told of a tap, or a click. Two of them at one place make the
+    // page so large that its pixels are those of the screen, or as large as
+    // fits again.
+    private tapped(p: { x: number; y: number }): void {
+        const now = performance.now();
+        const twice = now - this.tap.at < 400 && Math.hypot(p.x - this.tap.x, p.y - this.tap.y) < 30;
+        this.tap = twice ? { at: 0, x: 0, y: 0 } : { at: now, x: p.x, y: p.y };
+        if (!twice || this.host.tool() !== 'none') return;
+        if (this.zoom > 1.01) {
+            this.zoom = 1;
+            this.place();
+            this.draw();
+        } else {
+            this.zoomAt(p.x, p.y, Math.max(2, this.full.w / Math.max(this.fit.w, 1)));
+        }
+    }
+
+    // wheel is the wheel of the mouse: with Ctrl it makes the picture larger
+    // or smaller, as two fingers on a touchpad do, and else it moves a picture
+    // that is larger than the view.
+    private wheel(e: WheelEvent): void {
+        if (!this.usable()) return;
+        const { x, y } = this.at(e);
+        const lines = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? 1 : 16;
+        if (e.ctrlKey || e.metaKey) {
+            // A step of a wheel is a hundred, a touchpad tells of less at a time.
+            this.zoomAt(x, y, this.zoom * Math.exp(-Math.min(Math.max(e.deltaY * lines, -30), 30) * 0.01));
+        } else if (this.zoom > 1) {
+            this.pan.x -= e.deltaX * lines;
+            this.pan.y -= e.deltaY * lines;
+            this.place();
+            this.draw();
+        } else {
+            return;
+        }
+        e.preventDefault();
+        this.sharpen();
+    }
+
+    // finish ends the drawing of a box, or the moving of a corner.
+    private finish(): void {
         const boxing = this.boxing;
         const x0 = Math.min(this.boxFrom.x, this.boxTo.x), x1 = Math.max(this.boxFrom.x, this.boxTo.x);
         const y0 = Math.min(this.boxFrom.y, this.boxTo.y), y1 = Math.max(this.boxFrom.y, this.boxTo.y);

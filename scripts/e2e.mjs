@@ -147,6 +147,14 @@ const tool = (label) => `#app button.tool[aria-label="${label}"]`;
 const pages = () => js(`document.querySelectorAll('.thumb').length`);
 const banner = () => js(`document.querySelector('#banner').hidden ? '' : document.querySelector('#banner span').textContent`);
 
+// where tells where the page is in the window, how many pixels the picture of
+// it has that is shown, and how many times larger than what fits it is.
+const where = () => js(`(() => {
+    const c = document.querySelector('#page'), r = c.getBoundingClientRect(), v = document.querySelector('#view').getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height, pixels: c.width, zoom: Number(c.dataset.zoom), real: Number(c.dataset.size.split('x')[0]),
+             view: { x: v.left, y: v.top, w: v.width, h: v.height } };
+})()`);
+
 // choose gives files to the button that imports pictures.
 async function choose(...files) {
     const { root: { nodeId } } = await send('DOM.getDocument');
@@ -287,6 +295,53 @@ try {
         await click(tool('Undo'));
         await until('the page upright', `document.querySelector('#page').dataset.size === '1240x1754'`);
         assert(apart(first, await shown()) < 4);
+    });
+
+    await step('Ctrl and the wheel make the page larger, to its own pixels, and it can be moved', async () => {
+        await shown();
+        const fits = await where();
+        assert.equal(fits.zoom, 1);
+        assert(fits.pixels < fits.real, JSON.stringify(fits));
+        const x = fits.x + fits.w / 2, y = fits.y + fits.h / 2;
+        const mouse = (type, x, y, more = {}) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' || type === 'mouseMoved' ? 1 : 0, clickCount: 1, ...more });
+        const wheel = (deltaY, modifiers) => send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY, modifiers });
+        for (let i = 0; i < 12; i++) await wheel(-100, 2); // with Ctrl
+        await until('the page in its own pixels', `document.querySelector('#page').width === ${fits.real}`);
+        const large = await where();
+        assert(large.zoom >= 4 && large.w >= 4 * fits.w - 1, JSON.stringify(large));
+        // It fills the view: no side of it is inside.
+        const fills = (p) => p.x <= p.view.x + 17 && p.y <= p.view.y + 17 && p.x + p.w >= p.view.x + p.view.w - 17 && p.y + p.h >= p.view.y + p.view.h - 17;
+        assert(fills(large), JSON.stringify(large));
+        await picture('zoom');
+        // The mouse moves it, and so does the wheel.
+        await mouse('mousePressed', x, y);
+        await mouse('mouseMoved', x - 60, y - 40);
+        await mouse('mouseMoved', x - 120, y - 80);
+        await mouse('mouseReleased', x - 120, y - 80);
+        const moved = await where();
+        assert.deepEqual([Math.round(moved.x - large.x), Math.round(moved.y - large.y)], [-120, -80]);
+        await wheel(100, 0);
+        const scrolled = await where();
+        assert.deepEqual([Math.round(scrolled.x - moved.x), Math.round(scrolled.y - moved.y)], [0, -100]);
+        // It cannot be moved out of the view.
+        for (let i = 0; i < 80; i++) await wheel(100, 0);
+        assert(fills(await where()), JSON.stringify(await where()));
+        // Two clicks: as large as fits again, and with no more pixels than that.
+        for (let i = 1; i <= 2; i++) {
+            await mouse('mousePressed', x, y, { clickCount: i });
+            await mouse('mouseReleased', x, y, { clickCount: i });
+        }
+        await until('the page as large as fits', `document.querySelector('#page').dataset.zoom === '1' && document.querySelector('#page').width === ${fits.pixels}`);
+        const again = await where();
+        assert.deepEqual([again.x, again.y, again.w, again.h], [fits.x, fits.y, fits.w, fits.h]);
+        // And two clicks more make it larger at once.
+        for (let i = 1; i <= 2; i++) {
+            await mouse('mousePressed', x, y, { clickCount: i });
+            await mouse('mouseReleased', x, y, { clickCount: i });
+        }
+        await until('the page in its own pixels', `Number(document.querySelector('#page').dataset.zoom) >= 2 && document.querySelector('#page').width === ${fits.real}`);
+        for (let i = 0; i < 12; i++) await wheel(100, 2);
+        await until('the page as large as fits', `document.querySelector('#page').dataset.zoom === '1' && document.querySelector('#page').width === ${fits.pixels}`);
     });
 
     await step('the settings change the page that is shown, and are kept', async () => {
@@ -477,6 +532,38 @@ try {
         await picture('phone-corners');
         await click('#actions button:not(.primary)'); // Cancel
         await until('the page again', `document.querySelector('#page').dataset.size !== '${size}' && !document.querySelector('#page').hidden`);
+    });
+
+    await step('a phone: two fingers make the page larger, one moves it, two taps undo that', async () => {
+        await shown();
+        const fits = await where();
+        assert.equal(fits.zoom, 1);
+        const x = Math.round(fits.x + fits.w / 2), y = Math.round(fits.y + fits.h / 2);
+        const touch = (type, points) => send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+        await touch('touchStart', [[x - 30, y], [x + 30, y]]);
+        for (let d = 40; d <= 120; d += 10) await touch('touchMove', [[x - d, y], [x + d, y]]);
+        await touch('touchEnd', []);
+        await until('the page in its own pixels', `document.querySelector('#page').width === ${fits.real}`);
+        const large = await where();
+        assert(Math.abs(large.zoom - 4) < 0.05, JSON.stringify(large)); // the fingers went four times as far apart
+        // What was between the fingers is still there: the middle of the page.
+        assert(Math.abs(large.x + large.w / 2 - x) < 1 && Math.abs(large.y + large.h / 2 - y) < 1, JSON.stringify(large));
+        await picture('phone-zoom');
+
+        await touch('touchStart', [[x, y]]);
+        await touch('touchMove', [[x + 30, y + 40]]);
+        await touch('touchMove', [[x + 60, y + 80]]);
+        await touch('touchEnd', []);
+        const moved = await where();
+        assert.deepEqual([Math.round(moved.x - large.x), Math.round(moved.y - large.y)], [60, 80]);
+
+        for (let i = 0; i < 2; i++) {
+            await touch('touchStart', [[x, y]]);
+            await touch('touchEnd', []);
+        }
+        await until('the page as large as fits', `document.querySelector('#page').dataset.zoom === '1'`);
+        const again = await where();
+        assert.deepEqual([again.x, again.y, again.w, again.h], [fits.x, fits.y, fits.w, fits.h]);
     });
 
     await step('a phone: the settings have nothing for a webcam, and About fills the screen', async () => {

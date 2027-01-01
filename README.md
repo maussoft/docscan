@@ -30,6 +30,8 @@ also works in the browser, without installing it.
   shadows off.
 - Shows where it found the paper, with a line around it: drag the corners when
   they are not right.
+- Two fingers make a page larger, up to its own pixels, to see how well it was
+  scanned. Two taps do that too.
 - Color, grayscale, or black and white, at 100 to 600 dpi. The default is color
   at 150 dpi.
 - Guesses the size of the paper: A3, A4, A5, A6, Letter or Legal.
@@ -43,8 +45,8 @@ also works in the browser, without installing it.
 It works on a computer too, where it is of less use. There the webcam is
 watched: put a sheet of paper under it and hold still, and docscan takes the
 picture by itself. It takes several and makes one sharp page of them. Pictures
-can be dropped on the window or pasted, and a page can be copied to the
-clipboard.
+can be dropped on the window or pasted, a page can be copied to the clipboard,
+and Ctrl with the wheel of the mouse makes a page larger.
 
 ## Using it
 
