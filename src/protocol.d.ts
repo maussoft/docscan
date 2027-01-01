@@ -55,14 +55,13 @@ export interface Saved {
 export type Request =
     | { op: 'import'; file: Blob; settings: Settings }
     | { op: 'turn'; right: boolean }
-    | { op: 'crop'; x0: number; y0: number; x1: number; y1: number }
     | { op: 'corners'; quad: number[]; paper: string }
     | { op: 'mode'; mode: Mode }
     | { op: 'dpi'; dpi: number }
     | { op: 'paper'; paper: string }
     | { op: 'select'; index: number }
     | { op: 'delete' }
-    | { op: 'move'; by: number }
+    | { op: 'move'; page: number; to: number } // a page, by its id, to another place
     | { op: 'undo' }
     | { op: 'redo' }
     | { op: 'new' }

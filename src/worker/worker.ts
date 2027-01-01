@@ -136,8 +136,6 @@ async function handle(r: Request, give: Transferable[]): Promise<unknown> {
             return add(Page.newPhoto(await decode(r.file), r.settings.dpi, r.settings.mode, r.settings.paper));
         case 'turn':
             return edit((p) => p.turn(r.right));
-        case 'crop':
-            return edit((p) => p.crop(r.x0, r.y0, r.x1, r.y1));
         case 'corners':
             return edit((p) => p.setCorners(quadOf(r.quad), r.paper));
         case 'mode':
@@ -152,9 +150,15 @@ async function handle(r: Request, give: Transferable[]): Promise<unknown> {
         case 'delete':
             doc.delete();
             return state();
-        case 'move':
-            doc.move(r.by);
+        case 'move': {
+            // The page that is moved is shown, at its new place.
+            const from = doc.pages.findIndex((p) => p.id === r.page);
+            if (from >= 0) {
+                doc.select(from);
+                doc.move(r.to - from);
+            }
             return state();
+        }
         case 'undo':
             doc.undo();
             return state();

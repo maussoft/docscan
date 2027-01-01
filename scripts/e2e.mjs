@@ -138,6 +138,16 @@ async function until(what, expression, timeout = 20_000) {
 const click = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
 const tool = (label) => `#app button.tool[aria-label="${label}"]`;
 const pages = () => js(`document.querySelectorAll('.thumb').length`);
+// order is the pages as they are in the strip, and thumb is where the middle
+// of one of them is in the window.
+const order = () => js(`[...document.querySelectorAll('.thumb')].map((b) => b.dataset.id)`);
+const thumb = (i) => js(`(() => {
+    const r = document.querySelectorAll('.thumb')[${i}].getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+})()`);
+// still tells whether the strip shows the pages as the document has them:
+// none is dragged, or on its way to its place.
+const still = `!document.querySelector('#strip').classList.contains('sorting') && [...document.querySelectorAll('.thumb')].every((b) => b.style.transform === '' && !b.classList.contains('held') && !b.classList.contains('dropped'))`;
 const banner = () => js(`document.querySelector('#banner').hidden ? '' : document.querySelector('#banner span').textContent`);
 
 // where tells where the page is in the window, how many pixels the picture of
@@ -291,6 +301,61 @@ try {
         await click(tool('Undo'));
         await until('the page upright', `document.querySelector('#page').dataset.size === '1240x1754'`);
         assert(apart(first, await shown()) < 4);
+    });
+
+    await step('a page is dragged to another place with the mouse, and that is undone', async () => {
+        const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+        const [a, b] = await order();
+        const one = await thumb(0), two = await thumb(1);
+        // A click shows a page, and does not move it.
+        await mouse('mousePressed', one.x, one.y);
+        await mouse('mouseReleased', one.x, one.y);
+        await until('the first page', `document.querySelector('#page').dataset.id === '${a}' && !document.querySelector('#page').hidden`);
+        assert.deepEqual(await order(), [a, b]);
+        // The second page is dragged to above the first one, which makes room.
+        await mouse('mousePressed', two.x, two.y);
+        for (let y = two.y - 20; y > one.y - 30; y -= 20) await mouse('mouseMoved', two.x, y);
+        assert.equal(await js(`document.querySelector('#strip').classList.contains('sorting') && document.querySelectorAll('.thumb')[1].classList.contains('held')`), true);
+        assert.match(await js(`document.querySelectorAll('.thumb')[0].style.transform`), /^translateY\(1\d\d(\.\d+)?px\)$/);
+        assert.deepEqual(await order(), [a, b]); // not before it is let go
+        await picture('drag');
+        await mouse('mouseReleased', two.x, one.y - 30);
+        await until('the pages in the other order', `document.querySelector('.thumb').dataset.id === '${b}' && ${still}`);
+        assert.deepEqual(await order(), [b, a]);
+        // The page that was dragged is the one that is shown, as the first.
+        await until('the page that was dragged', `document.querySelector('#page').dataset.id === '${b}' && !document.querySelector('#page').hidden`);
+        assert.deepEqual(await js(`[document.querySelector('.thumb.on').getAttribute('aria-label'), ...[...document.querySelectorAll('.thumb span')].map((s) => s.textContent)]`), ['Page 1', '1', '2']);
+        // A page that is let go where it was stays there.
+        const top = await thumb(0);
+        await mouse('mousePressed', top.x, top.y);
+        await mouse('mouseMoved', top.x, top.y + 20);
+        await mouse('mouseMoved', top.x, top.y + 2);
+        await mouse('mouseReleased', top.x, top.y + 2);
+        await until('the page back at its place', still);
+        assert.deepEqual(await order(), [b, a]);
+        // Esc gives a drag up.
+        await mouse('mousePressed', top.x, top.y);
+        await mouse('mouseMoved', top.x, top.y + 60);
+        await mouse('mouseMoved', top.x, top.y + 160);
+        assert.equal(await js(`document.querySelector('.thumb').classList.contains('held')`), true);
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+        assert.equal(await js(still), true);
+        await mouse('mouseReleased', top.x, top.y + 160);
+        await sleep(300);
+        assert.deepEqual(await order(), [b, a]);
+        assert.equal(await js(`document.querySelector('.thumb.on').dataset.id`), b);
+        // Shift and Page Down move the page as well, and undo takes both back.
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'PageDown', code: 'PageDown', windowsVirtualKeyCode: 34, modifiers: 8 });
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'PageDown', code: 'PageDown', windowsVirtualKeyCode: 34, modifiers: 8 });
+        await until('the pages in their first order', `document.querySelector('.thumb').dataset.id === '${a}'`);
+        assert.deepEqual(await order(), [a, b]);
+        await click(tool('Undo'));
+        await until('the key undone', `document.querySelector('.thumb').dataset.id === '${b}'`);
+        await click(tool('Undo'));
+        await until('the drag undone', `document.querySelector('.thumb').dataset.id === '${a}'`);
+        assert.deepEqual(await order(), [a, b]);
+        await until('the second page', `document.querySelector('#page').dataset.id === '${b}' && !document.querySelector('#page').hidden`);
     });
 
     await step('Ctrl and the wheel make the page larger, to its own pixels, and it can be moved', async () => {
@@ -480,7 +545,9 @@ try {
         }).map((b) => b.getAttribute('aria-label'))`);
         assert.deepEqual(outside, []);
         // Undo and redo are for a computer: a phone shows no buttons for them.
-        assert.deepEqual(await js(`[document.querySelector('${tool('Undo')}'), document.querySelector('${tool('Redo')}')].map((b) => b.getBoundingClientRect().width)`), [0, 0]);
+        // Nor for moving a page, which is held and dragged there.
+        assert.deepEqual(await js(`['Undo', 'Redo', 'Move Up', 'Move Down'].map((l) => document.querySelector('#app button.tool[aria-label="' + l + '"]').getBoundingClientRect().width)`), [0, 0, 0, 0]);
+        assert.deepEqual(await js(`[...document.querySelectorAll('#pagebar button.tool')].filter((b) => b.getBoundingClientRect().width > 0).map((b) => b.getAttribute('aria-label'))`), ['Turn Left', 'Turn Right', 'Corners', 'Delete']);
         await picture('phone-page');
     });
 
@@ -492,6 +559,68 @@ try {
         await picture('phone-corners');
         await click('#actions button:not(.primary)'); // Cancel
         await until('the page again', `document.querySelector('#page').dataset.size !== '${size}' && !document.querySelector('#page').hidden`);
+    });
+
+    await step('a phone: a page that is held is dragged to another place, a finger that moves at once scrolls', async () => {
+        const touch = (type, points) => send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+        const scrolled = () => js(`document.querySelector('#strip').scrollLeft`);
+        // More pages than fit next to each other.
+        await choose(upright, upright, upright, upright, upright, upright);
+        await until('seven pages', `document.querySelectorAll('.thumb').length === 7 && document.querySelector('#banner').hidden`, 90_000);
+        await shown();
+        await js(`document.querySelector('#strip').scrollLeft = 0`);
+        const before = await order();
+
+        // A tap shows a page.
+        const second = await thumb(1);
+        await touch('touchStart', [[second.x, second.y]]);
+        await touch('touchEnd', []);
+        await until('the second page', `document.querySelector('#page').dataset.id === '${before[1]}' && !document.querySelector('#page').hidden`);
+
+        // A finger that moves at once scrolls the pages, and moves none.
+        const fourth = await thumb(3);
+        await touch('touchStart', [[fourth.x, fourth.y]]);
+        for (let d = 15; d <= 150; d += 15) await touch('touchMove', [[fourth.x - d, fourth.y]]);
+        await touch('touchEnd', []);
+        await until('the pages to scroll', `document.querySelector('#strip').scrollLeft > 40`);
+        assert.deepEqual(await order(), before);
+        assert.equal(await js(still), true);
+        await sleep(600); // until they lie still
+        await js(`document.querySelector('#strip').scrollLeft = 0`);
+
+        // A finger that holds the first page takes it loose, and drags it to
+        // behind the third one. The pages do not scroll then.
+        const one = await thumb(0), three = await thumb(2);
+        await touch('touchStart', [[one.x, one.y]]);
+        await sleep(600);
+        assert.equal(await js(`document.querySelector('.thumb').classList.contains('held')`), true);
+        for (let x = one.x + 15; x < three.x + 15; x += 15) await touch('touchMove', [[x, one.y]]);
+        await touch('touchMove', [[three.x + 15, one.y]]);
+        await picture('phone-drag');
+        await touch('touchEnd', []);
+        await until('the first page behind the third', `document.querySelectorAll('.thumb')[2].dataset.id === '${before[0]}' && ${still}`);
+        assert.deepEqual(await order(), [before[1], before[2], before[0], ...before.slice(3)]);
+        assert.equal(await scrolled(), 0);
+        await until('the page that was dragged', `document.querySelector('#page').dataset.id === '${before[0]}' && !document.querySelector('#page').hidden`);
+        assert.equal(await js(`document.querySelector('.thumb.on').getAttribute('aria-label')`), 'Page 3');
+
+        // Dragged to the end of the strip it scrolls the pages along, and it
+        // becomes the last one.
+        const third = await thumb(2);
+        await touch('touchStart', [[third.x, third.y]]);
+        await sleep(600);
+        for (let x = third.x + 20; x < 380; x += 20) await touch('touchMove', [[x, third.y]]);
+        await touch('touchMove', [[380, third.y]]);
+        await until('the pages to scroll along', `document.querySelector('#strip').scrollLeft >= document.querySelector('#strip').scrollWidth - document.querySelector('#strip').clientWidth - 1`);
+        await touch('touchMove', [[381, third.y]]);
+        await touch('touchEnd', []);
+        await until('the page at the end', `document.querySelectorAll('.thumb')[6].dataset.id === '${before[0]}' && ${still}`);
+        assert.deepEqual(await order(), [before[1], before[2], ...before.slice(3), before[0]]);
+
+        for (let n = 7; n > 1; n--) {
+            await click(tool('Delete'));
+            await until('a page less', `document.querySelectorAll('.thumb').length === ${n - 1}`);
+        }
     });
 
     await step('a phone: two fingers make the page larger, one moves it, two taps undo that', async () => {

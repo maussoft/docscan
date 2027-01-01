@@ -49,20 +49,20 @@ const view = new View({
     tool: () => tool,
     locked: () => job !== null,
     picture: (id, w, h, source) => docs.call<Picture>({ op: 'view', page: id, w, h, source }),
-    crop: (x0, y0, x1, y1) => change({ op: 'crop', x0, y0, x1, y1 }),
     changed: () => update(),
 });
 
-const strip = new Strip(
-    (id, w, h) => docs.call<Picture>({ op: 'view', page: id, w, h, source: false }),
-    (index) => selectPage(index),
-);
+const strip = new Strip({
+    picture: (id, w, h) => docs.call<Picture>({ op: 'view', page: id, w, h, source: false }),
+    pick: (index) => selectPage(index),
+    move: (id, to) => movePage(id, to),
+    locked: () => job !== null,
+});
 
 // ---- the buttons ----
 
 interface Command {
     icon: Icon;
-    phoneIcon?: Icon;   // another picture where the pages are next to each other
     label: string;
     tip: string;
     run: () => void;
@@ -81,10 +81,9 @@ const commands: Record<string, Command> = {
     copy: { icon: 'copy', label: 'Copy', tip: 'Copy the page (Ctrl+C)', run: copy, allowed: () => job === null && page() !== null, desk: true },
     turnLeft: { icon: 'turnLeft', label: 'Turn Left', tip: 'Turn the page to the left (L)', run: () => change({ op: 'turn', right: false }), allowed: () => job === null && page() !== null },
     turnRight: { icon: 'turnRight', label: 'Turn Right', tip: 'Turn the page to the right (R)', run: () => change({ op: 'turn', right: true }), allowed: () => job === null && page() !== null },
-    crop: { icon: 'crop', label: 'Crop', tip: 'Cut the sides off the page', run: () => setTool('crop'), allowed: () => job === null && page() !== null, on: () => tool === 'crop' },
     corners: { icon: 'corners', label: 'Corners', tip: 'Show where the paper is on the picture', run: () => tool === 'corners' ? applyCorners() : setTool('corners'), allowed: () => job === null && page() !== null, on: () => tool === 'corners' },
-    moveUp: { icon: 'up', phoneIcon: 'left', label: 'Move Up', tip: 'Move the page up (Shift+Page Up)', run: () => change({ op: 'move', by: -1 }), allowed: () => job === null && page() !== null && doc.current > 0 },
-    moveDown: { icon: 'down', phoneIcon: 'right', label: 'Move Down', tip: 'Move the page down (Shift+Page Down)', run: () => change({ op: 'move', by: 1 }), allowed: () => job === null && page() !== null && doc.current < doc.pages.length - 1 },
+    moveUp: { icon: 'up', label: 'Move Up', tip: 'Move the page up (Shift+Page Up)', run: () => movePage(page()!.id, doc.current - 1), allowed: () => job === null && page() !== null && doc.current > 0, desk: true },
+    moveDown: { icon: 'down', label: 'Move Down', tip: 'Move the page down (Shift+Page Down)', run: () => movePage(page()!.id, doc.current + 1), allowed: () => job === null && page() !== null && doc.current < doc.pages.length - 1, desk: true },
     delete: { icon: 'delete', label: 'Delete', tip: 'Delete the page (Del)', run: () => change({ op: 'delete' }), allowed: () => job === null && page() !== null },
     undo: { icon: 'undo', label: 'Undo', tip: 'Undo (Ctrl+Z)', run: () => change({ op: 'undo' }), allowed: () => job === null && doc.canUndo, desk: true },
     redo: { icon: 'redo', label: 'Redo', tip: 'Redo (Ctrl+Y)', run: () => change({ op: 'redo' }), allowed: () => job === null && doc.canRedo, desk: true },
@@ -118,14 +117,7 @@ function fill(bar: HTMLElement, ids: string[], labels: boolean): void {
         b.classList.toggle('only-touch', !!c.touch);
         b.title = c.tip;
         b.setAttribute('aria-label', c.label);
-        const picture = icon(c.icon);
-        b.append(picture);
-        if (c.phoneIcon) {
-            picture.classList.add('desk');
-            const other = icon(c.phoneIcon);
-            other.classList.add('phone');
-            b.append(other);
-        }
+        b.append(icon(c.icon));
         if (labels) {
             const text = document.createElement('span');
             text.textContent = c.label;
@@ -143,7 +135,7 @@ function fill(bar: HTMLElement, ids: string[], labels: boolean): void {
 }
 
 fill($('#docbar'), ['scan', 'import', 'settings', 'new', 'save'], true);
-fill($('#pagebar'), ['|', 'copy', '|', 'turnLeft', 'turnRight', 'crop', 'corners', '|', 'moveUp', 'moveDown', 'delete', '|', 'undo', 'redo', '-', 'help'], false);
+fill($('#pagebar'), ['|', 'copy', '|', 'turnLeft', 'turnRight', 'corners', '|', 'moveUp', 'moveDown', 'delete', '|', 'undo', 'redo', '-', 'help'], false);
 
 // ---- what shows ----
 
@@ -169,9 +161,6 @@ function update(): void {
     } else if (tool === 'corners') {
         text = touch ? 'Drag the corners to those of the paper.' : 'Drag the corners to those of the paper. Enter applies, Esc cancels.';
         actions = [{ id: 'cancel', label: 'Cancel', run: cancel }, { id: 'apply', label: 'Apply', primary: true, run: applyCorners }];
-    } else if (tool === 'crop') {
-        text = touch ? 'Drag a box around what is to stay.' : 'Drag a box around what is to stay. Esc cancels.';
-        actions = [{ id: 'cancel', label: 'Cancel', run: cancel }];
     } else if (slow) {
         text = 'Working...';
     } else if (note !== '') {
@@ -256,6 +245,17 @@ async function change(request: Request): Promise<void> {
     }
 }
 
+// movePage puts a page at another place among the pages, and shows it there.
+// A phone has no buttons for it: there a page is held and dragged, see Strip.
+async function movePage(id: number, to: number): Promise<void> {
+    try {
+        changed(await asked<DocState>({ op: 'move', page: id, to }));
+    } catch (err) {
+        show(); // the pages are where they were
+        warn('That could not be done.', err);
+    }
+}
+
 async function selectPage(index: number): Promise<void> {
     if (index < 0 || index >= doc.pages.length || job !== null) return;
     tool = 'none';
@@ -306,6 +306,8 @@ function cancel(): void {
     if (job !== null) {
         job.cancelled = true;
         update();
+    } else if (strip.dragging) {
+        strip.cancel();
     } else if (view.dragging) {
         view.drop();
     } else if (tool !== 'none') {

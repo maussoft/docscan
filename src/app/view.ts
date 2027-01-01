@@ -5,7 +5,7 @@
 
 import type { PageInfo, Picture } from '../protocol.js';
 
-export type Tool = 'none' | 'crop' | 'corners';
+export type Tool = 'none' | 'corners';
 
 // Host is what the view asks of the app.
 export interface Host {
@@ -13,7 +13,6 @@ export interface Host {
     tool(): Tool;
     locked(): boolean;       // pages are still to come: the mouse does nothing
     picture(id: number, w: number, h: number, source: boolean): Promise<Picture>;
-    crop(x0: number, y0: number, x1: number, y1: number): void;
     changed(): void;         // what is told below the page may be another text now
 }
 
@@ -71,10 +70,6 @@ export class View {
     private moved = 0;            // and how far it went
     private tap = { at: 0, x: 0, y: 0 }; // the tap before this one
     private settle = 0;           // the timer of sharpen
-
-    private boxing = false; // a box is being drawn
-    private boxFrom = { x: 0, y: 0 }; // in pixels of the page
-    private boxTo = { x: 0, y: 0 };
 
     quad: number[] = [];    // the corners, on the picture that the page comes from
     private quadOf = 0;     // and the page that they are of
@@ -221,18 +216,14 @@ export class View {
         }));
     }
 
+    // dragging tells whether a corner is being moved.
     get dragging(): boolean {
-        return this.boxing || this.held >= 0;
+        return this.held >= 0;
     }
 
-    get drawingBox(): boolean {
-        return this.boxing;
-    }
-
-    // drop gives up what is being done with the mouse.
+    // drop lets the corner go that is being moved.
     drop(): void {
         if (!this.dragging) return;
-        this.boxing = false;
         this.held = -1;
         this.draw();
         this.host.changed();
@@ -250,17 +241,6 @@ export class View {
     private on(x: number, y: number): [number, number] {
         const r = this.rect;
         return [Math.min(Math.max((x - r.x) / r.w, 0), 1), Math.min(Math.max((y - r.y) / r.h, 0), 1)];
-    }
-
-    // onPage is the pixel of the page that is nearest to a place in the view.
-    private onPage(x: number, y: number): { x: number; y: number } {
-        const [u, v] = this.on(x, y);
-        return { x: Math.floor(u * this.full.w + 0.5), y: Math.floor(v * this.full.h + 0.5) };
-    }
-
-    private inside(x: number, y: number): boolean {
-        const r = this.rect;
-        return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
     }
 
     // corners are the corners of the paper in the view.
@@ -292,7 +272,6 @@ export class View {
         const { x, y } = this.at(e);
         let cursor = '';
         if (this.usable()) {
-            if (this.host.tool() === 'crop' && this.inside(x, y)) cursor = 'crosshair';
             if (this.host.tool() === 'corners' && this.corner(x, y, 18) >= 0) cursor = 'grab';
             if (this.host.tool() === 'none' && this.zoom > 1) cursor = 'grab';
         }
@@ -315,20 +294,13 @@ export class View {
             }
             return;
         }
-        switch (this.host.tool()) {
-            case 'crop':
-                if (!this.inside(x, y)) break;
-                this.boxing = true;
-                this.boxFrom = this.boxTo = this.onPage(x, y);
-                break;
-            case 'corners': {
-                // A finger is wider than a mouse, and hides what is under it:
-                // the corner stays as far from it as it was.
-                this.held = this.corner(x, y, e.pointerType === 'mouse' ? 18 : 32);
-                if (this.held < 0) break;
+        if (this.host.tool() === 'corners') {
+            // A finger is wider than a mouse, and hides what is under it: the
+            // corner stays as far from it as it was.
+            this.held = this.corner(x, y, e.pointerType === 'mouse' ? 18 : 32);
+            if (this.held >= 0) {
                 const p = this.corners()[this.held];
                 this.grip = { x: p.x - x, y: p.y - y };
-                break;
             }
         }
         if (this.dragging) {
@@ -366,8 +338,6 @@ export class View {
             this.pan.x += this.middle.x - at.x;
             this.pan.y += this.middle.y - at.y;
             this.place();
-        } else if (this.boxing) {
-            this.boxTo = this.onPage(x, y);
         } else if (this.held >= 0) {
             const [u, v] = this.on(x + this.grip.x, y + this.grip.y);
             const q = this.quad.slice();
@@ -398,7 +368,7 @@ export class View {
             this.moved = Infinity; // this was not a tap
             this.sharpen();
         } else if (this.dragging) {
-            this.finish();
+            this.drop();
         } else if (this.moving) {
             this.moving = false;
             if (this.moved < 8) this.tapped(this.at(e));
@@ -445,17 +415,6 @@ export class View {
         this.sharpen();
     }
 
-    // finish ends the drawing of a box, or the moving of a corner.
-    private finish(): void {
-        const boxing = this.boxing;
-        const x0 = Math.min(this.boxFrom.x, this.boxTo.x), x1 = Math.max(this.boxFrom.x, this.boxTo.x);
-        const y0 = Math.min(this.boxFrom.y, this.boxTo.y), y1 = Math.max(this.boxFrom.y, this.boxTo.y);
-        const least = Math.max(this.full.w / this.rect.w, 1) * 4;
-        this.drop();
-        // A box that is no more than a click is a slip of the hand.
-        if (boxing && x1 - x0 >= least && y1 - y0 >= least) this.host.crop(x0, y0, x1, y1);
-    }
-
     // ---- what is drawn over the page ----
 
     private draw(): void {
@@ -479,20 +438,6 @@ export class View {
             ctx.stroke();
         };
         if (this.canvas.hidden || this.host.page() === null) return;
-        const r = this.rect;
-        if (this.boxing) {
-            const x0 = Math.min(this.boxFrom.x, this.boxTo.x) * r.w / this.full.w, x1 = Math.max(this.boxFrom.x, this.boxTo.x) * r.w / this.full.w;
-            const y0 = Math.min(this.boxFrom.y, this.boxTo.y) * r.h / this.full.h, y1 = Math.max(this.boxFrom.y, this.boxTo.y) * r.h / this.full.h;
-            if (x1 > x0 && y1 > y0) {
-                // What is cut off is paler.
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
-                ctx.fillRect(r.x, r.y, r.w, r.h);
-                ctx.clearRect(r.x + x0, r.y + y0, x1 - x0, y1 - y0);
-                ctx.lineWidth = 1;
-                ctx.strokeStyle = colour('--box');
-                ctx.strokeRect(r.x + x0 + 0.5, r.y + y0 + 0.5, x1 - x0 - 1, y1 - y0 - 1);
-            }
-        }
         if (this.host.tool() === 'corners' && this.quadOf !== 0) {
             const pts = this.corners();
             outline(pts, 2, colour('--box'));

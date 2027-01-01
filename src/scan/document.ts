@@ -75,12 +75,15 @@ export class Document {
         return true;
     }
 
-    // move moves the page that is shown up or down a number of places.
+    // move moves the page that is shown up or down a number of places: the
+    // pages that it passes each move one place the other way. (The reference
+    // in Go swaps two pages, which is the same for one place, and it is not
+    // asked for more there.)
     move(by: number): boolean {
         const to = this.state.current + by;
         if (this.length === 0 || by === 0 || to < 0 || to >= this.length) return false;
         const pages = this.state.pages.slice();
-        [pages[this.state.current], pages[to]] = [pages[to], pages[this.state.current]];
+        pages.splice(to, 0, ...pages.splice(this.state.current, 1)); // the pages between them move one place
         this.set(pages, to);
         return true;
     }

@@ -14,7 +14,7 @@
 	--checked-line: #99c9ef;
 	--dialog: #f9f9f9;
 	--field: #fff;
-	--box: #0078d7;    /* around the box of a crop, and between the corners */
+	--box: #0078d7;    /* between the corners of the paper */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -216,6 +216,38 @@ dialog button:focus-visible,
 	background: var(--checked);
 	border-color: var(--checked-line);
 	color: var(--text);
+}
+
+/* A page that is dragged to another place is above the others, which make
+   room for it: see strip.ts. */
+
+#strip.sorting {
+	cursor: grabbing;
+}
+
+#strip.sorting .thumb:not(.held) {
+	transition: transform 0.14s ease-out;
+}
+
+.thumb.held,
+.thumb.dropped {
+	z-index: 1;
+}
+
+.thumb.held {
+	border-color: var(--accent);
+	box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+}
+
+.thumb.held:not(.on),
+.thumb.dropped:not(.on) {
+	background: var(--bar);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	#strip.sorting .thumb:not(.held) {
+		transition: none;
+	}
 }
 
 /* ---- the page ---- */
@@ -588,18 +620,10 @@ dialog menu #install {
 	display: none !important;
 }
 
-/* ---- what only shows next to a mouse, or only on a phone ---- */
-
-.phone {
-	display: none;
-}
+/* ---- what only shows next to a mouse ---- */
 
 @media (max-width: 700px) {
 	.desk {
 		display: none !important;
-	}
-
-	.phone {
-		display: inline;
 	}
 }

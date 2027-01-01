@@ -35,7 +35,8 @@ also works in the browser, without installing it.
 - Color, grayscale, or black and white, at 100 to 600 dpi. The default is color
   at 150 dpi.
 - Guesses the size of the paper: A3, A4, A5, A6, Letter or Legal.
-- Turn and crop, move and delete pages.
+- Turn and delete pages, and move them: hold a small page and drag it to
+  another place.
 - Saves a PDF with all pages, or a PNG file for every page (in a ZIP file when
   there are more), with the downloads of the phone. Share gives the file to
   another app instead.
@@ -94,7 +95,7 @@ interface. docscan has that part again in TypeScript, in `src/scan`, file by
 file and function by function. Everything else is new: `src/worker` runs it in
 a web worker, `src/app` is the window, and `src/sw.js` is the service worker.
 There is no framework and no bundler: the TypeScript compiler writes ES modules
-to `web/js`, and `web` is the whole site, 0.3 MB.
+to `web/js`, and `web` is the whole site, 0.2 MB.
 
 Compiling the Go code to WebAssembly was tried first, because then it would not
 have to be written again. In V8 it ran 3 to 4.5 times slower than the same Go
