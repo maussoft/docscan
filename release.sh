@@ -13,7 +13,8 @@
 # there as it is, so it becomes https://www.maussoft.com/docscan/. A file that
 # is not in web any more is gone from the site as well.
 #
-# Then it commits that folder in the site, and only that folder, and pushes
+# Then it checks that the site builds (when Hugo is installed here), commits
+# that folder in the site, and only that folder, and pushes
 # the branch that the site is on to its git remote "production", which puts
 # the site online. Commits of the site that were not pushed there yet go
 # along. Nothing is pushed to GitHub (origin).
@@ -51,6 +52,18 @@ node scripts/e2e.mjs
 
 rm -rf "$target"
 cp -r web "$target"
+
+# The site has to build with what goes online. When it does not, the server
+# keeps the site of before and only tells so in what it answers to the push.
+if command -v hugo >/dev/null 2>&1; then
+	built=$(mktemp -d)
+	if ! hugo --quiet --source "$site" --destination "$built"; then
+		rm -rf "$built"
+		echo "the site at $site does not build: nothing is committed or pushed" >&2
+		exit 1
+	fi
+	rm -rf "$built"
+fi
 
 # Other changes in the site stay as they are: they are not committed here.
 git -C "$site" add --all -- static/docscan

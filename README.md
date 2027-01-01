@@ -152,8 +152,8 @@ Every address in it is relative, so another folder works too.
 
 For maussoft.com, which is made by Hugo, `./release.sh` does it: it builds,
 runs the tests, puts `web` in the place of `static/docscan` in the checkout of
-the site next to this one, commits that folder there and runs
-`git push production`.
+the site next to this one, checks that the site builds, commits that folder
+there and runs `git push production`.
 
 The service worker is `sw.js`. Its version is made of the content of all files,
 so a browser sees a new build by itself. The server should not let browsers
