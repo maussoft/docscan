@@ -521,6 +521,8 @@ try {
             return r.width > 0 && (r.left < 0 || r.right > 390.5);
         }).map((b) => b.getAttribute('aria-label'))`);
         assert.deepEqual(outside, []);
+        // Undo and redo are for a computer: a phone shows no buttons for them.
+        assert.deepEqual(await js(`[document.querySelector('${tool('Undo')}'), document.querySelector('${tool('Redo')}')].map((b) => b.getBoundingClientRect().width)`), [0, 0]);
         await picture('phone-page');
     });
 

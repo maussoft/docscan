@@ -90,8 +90,8 @@ const commands: Record<string, Command> = {
     moveUp: { icon: 'up', phoneIcon: 'left', label: 'Move Up', tip: 'Move the page up (Shift+Page Up)', run: () => change({ op: 'move', by: -1 }), allowed: () => job === null && page() !== null && doc.current > 0 },
     moveDown: { icon: 'down', phoneIcon: 'right', label: 'Move Down', tip: 'Move the page down (Shift+Page Down)', run: () => change({ op: 'move', by: 1 }), allowed: () => job === null && page() !== null && doc.current < doc.pages.length - 1 },
     delete: { icon: 'delete', label: 'Delete', tip: 'Delete the page (Del)', run: () => change({ op: 'delete' }), allowed: () => job === null && page() !== null },
-    undo: { icon: 'undo', label: 'Undo', tip: 'Undo (Ctrl+Z)', run: () => change({ op: 'undo' }), allowed: () => job === null && doc.canUndo },
-    redo: { icon: 'redo', label: 'Redo', tip: 'Redo (Ctrl+Y)', run: () => change({ op: 'redo' }), allowed: () => job === null && doc.canRedo },
+    undo: { icon: 'undo', label: 'Undo', tip: 'Undo (Ctrl+Z)', run: () => change({ op: 'undo' }), allowed: () => job === null && doc.canUndo, desk: true },
+    redo: { icon: 'redo', label: 'Redo', tip: 'Redo (Ctrl+Y)', run: () => change({ op: 'redo' }), allowed: () => job === null && doc.canRedo, desk: true },
     help: { icon: 'info', label: 'About', tip: 'About docscan (F1)', run: () => $<HTMLDialogElement>('#help').showModal(), allowed: () => true, desk: true },
 };
 

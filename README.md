@@ -35,7 +35,7 @@ also works in the browser, without installing it.
 - Color, grayscale, or black and white, at 100 to 600 dpi. The default is color
   at 150 dpi.
 - Guesses the size of the paper: A3, A4, A5, A6, Letter or Legal.
-- Turn and crop, move and delete pages, with undo and redo.
+- Turn and crop, move and delete pages.
 - Saves a PDF with all pages, or a PNG file for every page (in a ZIP file when
   there are more), with the downloads of the phone. Share gives the file to
   another app instead.
@@ -46,7 +46,8 @@ It works on a computer too, where it is of less use. There the webcam is
 watched: put a sheet of paper under it and hold still, and docscan takes the
 picture by itself. It takes several and makes one sharp page of them. Pictures
 can be dropped on the window or pasted, a page can be copied to the clipboard,
-and Ctrl with the wheel of the mouse makes a page larger.
+Ctrl with the wheel of the mouse makes a page larger, and there is undo and
+redo.
 
 ## Using it
 
@@ -79,7 +80,7 @@ offline and the webcam need a secure page: https, or localhost.
 
 It was tried in Chromium on a desktop, with a film as webcam, and also as a
 phone: at its size, with a finger for a mouse, and with a photo in the place of
-the camera app (see `npm run e2e`). It was not tried yet on real phones.
+the camera app (see `npm run e2e`). On a real phone it was tried in Chrome.
 
 ## How it differs from scan4win
 
