@@ -46,21 +46,24 @@ export interface SaveChoice {
 }
 
 // askSave asks under which name and in which format to save, null when that
-// was given up.
+// was given up. The field is empty and shows the name that is used when
+// nothing is typed: there is nothing to take away first, which is hard on a
+// phone.
 export async function askSave(name: string, format: 'pdf' | 'png', canShare: boolean): Promise<SaveChoice | null> {
     const dialog = document.querySelector<HTMLDialogElement>('#save')!;
     const form = dialog.querySelector('form')!;
     const field = form.elements.namedItem('name') as HTMLInputElement;
     const formats = form.elements.namedItem('format') as RadioNodeList;
-    field.value = name;
+    field.value = '';
+    field.placeholder = name;
     formats.value = format;
     dialog.querySelector<HTMLElement>('#share')!.hidden = !canShare;
     const shown = show(dialog);
-    // With a keyboard the name is typed over at once. A phone would put its
-    // keyboard over the dialog: there the name is only changed when it is
+    // With a keyboard a name can be typed at once. A phone would put its
+    // keyboard over the dialog: there a name is only typed when the field is
     // tapped.
     if (matchMedia('(pointer: coarse)').matches) dialog.querySelector<HTMLElement>('button[value=save]')!.focus();
-    else field.select();
+    else field.focus();
     const chosen = await shown;
     if (chosen !== 'save' && chosen !== 'share') return null;
     // What cannot be in the name of a file is left out.

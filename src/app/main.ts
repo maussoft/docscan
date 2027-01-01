@@ -36,6 +36,9 @@ const tooOld = typeof OffscreenCanvas === 'undefined' || typeof CompressionStrea
 
 // On a phone things are tapped, and there is no keyboard.
 const touch = matchMedia('(pointer: coarse)').matches;
+// What is only for a webcam, or only for the camera app of a phone, shows by
+// this (see app.css).
+document.documentElement.classList.toggle('touch', touch);
 
 const settings = (): Settings => ({ dpi: prefs.dpi, mode: prefs.mode, paper: prefs.paper });
 
@@ -74,7 +77,7 @@ interface Command {
 }
 
 const commands: Record<string, Command> = {
-    scan: { icon: 'scan', label: 'Scan', tip: 'Turn the camera on (Space)', run: scan, allowed: () => job === null && !tooOld },
+    scan: { icon: 'scan', label: 'Scan', tip: touch ? 'Take a photo of a sheet of paper' : 'Turn the camera on (Space)', run: scan, allowed: () => job === null && !tooOld },
     import: { icon: 'import', label: 'Import', tip: 'Add pictures of paper (Ctrl+O)', run: () => $<HTMLInputElement>('#files').click(), allowed: () => job === null && !tooOld },
     settings: { icon: 'settings', label: 'Settings', tip: 'Colours, resolution and paper size', run: openSettings, allowed: () => true },
     new: { icon: 'new', label: 'New', tip: 'Begin a new document', run: newDocument, allowed: () => job === null && making === 0 && (doc.pages.length > 0 || doc.canUndo) },
@@ -153,9 +156,9 @@ function liveText(c: Camera): [string, number] {
     if (!c.started || s === null) return ['Starting the camera...', 0];
     if (s.progress > 0 && s.frames === null && !s.taken) return [`Hold still... ${Math.floor(s.progress * 100)}%`, s.progress];
     if (making > 0) return ['Making the page...', 0];
-    if (s.taken) return [touch ? 'Done. Put the next sheet under the camera, or tap Done.' : 'Done. Put the next sheet under the camera, or press Esc to stop.', 0];
+    if (s.taken) return ['Done. Put the next sheet under the camera, or press Esc to stop.', 0];
     if (!s.found) return ['Put a sheet of paper under the camera, on something of another colour.', 0];
-    if (!prefs.auto) return [touch ? 'Tap Take Picture.' : 'Press Space to take the picture.', 0];
+    if (!prefs.auto) return ['Press Space to take the picture.', 0];
     return ['Hold still...', 0];
 }
 
@@ -188,7 +191,7 @@ function update(): void {
         if (!job.cancelled && job.text.startsWith('Importing')) actions = [{ id: 'cancel', label: 'Cancel', run: cancel }];
     } else if (camera !== null) {
         [text, progress] = liveText(camera);
-        actions = [{ id: 'done', label: 'Done', primary: true, run: turnOff }];
+        actions = [{ id: 'picture', label: 'Take Picture', run: scan }, { id: 'done', label: 'Done', primary: true, run: turnOff }];
     } else if (tool === 'corners') {
         text = touch ? 'Drag the corners to those of the paper.' : 'Drag the corners to those of the paper. Enter applies, Esc cancels.';
         actions = [{ id: 'cancel', label: 'Cancel', run: cancel }, { id: 'apply', label: 'Apply', primary: true, run: applyCorners }];
@@ -216,7 +219,7 @@ function update(): void {
         hint = 'This browser is too old for docscan.\n\nIt works in Chrome, Edge, Firefox and Safari of the last years.';
     } else if (doc.pages.length === 0 && camera === null && job === null) {
         hint = touch
-            ? 'Tap Scan and hold the camera above a sheet of paper.\n\nOr import photos: the paper is cut out of them.'
+            ? 'Tap Scan and take a photo of a sheet of paper.\n\nOr import photos: the paper is cut out of them.'
             : 'Click Scan and put a sheet of paper under the camera.\n\nOr drop pictures here: the paper is cut out of them.';
     }
     view.hint(hint);
@@ -299,16 +302,14 @@ async function newDocument(): Promise<void> {
     show();
 }
 
-// confirmSave asks what to do with pages that were not saved. It tells whether
-// they can go.
+// confirmSave has pages that were not saved saved first. It tells whether
+// they can go: they are never thrown away here, only page by page with Delete.
 async function confirmSave(): Promise<boolean> {
     if (!dirty) return true;
     const answer = await ask('The pages were not saved. Save them first?', [
         { id: 'cancel', label: 'Cancel' },
-        { id: 'drop', label: "Don't Save" },
         { id: 'save', label: 'Save', primary: true },
     ]);
-    if (answer === 'drop') return true;
     return answer === 'save' && await save();
 }
 
@@ -346,7 +347,15 @@ function cancel(): void {
 
 // ---- the camera ----
 
+// scan scans a sheet of paper. A phone or a tablet takes a photo of it with
+// its own camera app, which has more pixels than what it gives a browser to
+// show, and focuses by itself. Elsewhere the camera is a webcam: it is turned
+// on and watched, and once it is on scan takes a picture now.
 function scan(): void {
+    if (touch) {
+        $<HTMLInputElement>('#photo').click();
+        return;
+    }
     if (camera !== null) {
         camera.force();
         return;
@@ -506,7 +515,7 @@ function openSettings(): void {
     field<HTMLSelectElement>('dpi').value = String(prefs.dpi);
     field<HTMLSelectElement>('paper').value = prefs.paper;
     field<HTMLInputElement>('auto').checked = prefs.auto;
-    listCameras();
+    if (!touch) listCameras();
     $<HTMLDialogElement>('#settings').showModal();
 }
 
@@ -590,11 +599,15 @@ $('#install-note').hidden = !apple || standalone;
 
 // ---- pictures that are dropped, pasted or chosen ----
 
-$<HTMLInputElement>('#files').addEventListener('change', (e) => {
-    const input = e.target as HTMLInputElement;
-    importFiles([...input.files ?? []]);
-    input.value = ''; // the same file can be chosen again
-});
+// #files are pictures that were chosen, #photo is the one that the camera app
+// of a phone just took.
+for (const id of ['#files', '#photo']) {
+    $<HTMLInputElement>(id).addEventListener('change', (e) => {
+        const input = e.target as HTMLInputElement;
+        importFiles([...input.files ?? []]);
+        input.value = ''; // the same file can be chosen again
+    });
+}
 
 addEventListener('dragover', (e) => {
     if (!e.dataTransfer?.types.includes('Files')) return;

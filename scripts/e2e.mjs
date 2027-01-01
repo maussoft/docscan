@@ -84,6 +84,7 @@ const ws = new WebSocket(wsURL);
 await new Promise((done) => ws.addEventListener('open', done));
 let last = 0;
 const waiting = new Map();
+const heard = new Map(); // what a step waits for the browser to tell
 const problems = [];
 ws.addEventListener('message', (e) => {
     const m = JSON.parse(e.data);
@@ -98,7 +99,16 @@ ws.addEventListener('message', (e) => {
         problems.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`);
     } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
         problems.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
+    } else if (heard.has(m.method)) {
+        const done = heard.get(m.method);
+        heard.delete(m.method);
+        done(m.params);
     }
+});
+// told waits until the browser tells something, and gives what it tells.
+const told = (method, timeout = 10_000) => new Promise((done, failed) => {
+    heard.set(method, done);
+    setTimeout(() => failed(new Error(`the browser did not tell ${method}`)), timeout);
 });
 let session;
 const send = (method, params = {}, sessionId = session) => new Promise((done, failed) => {
@@ -167,19 +177,32 @@ const apart = (a, b) => a.grey.reduce((sum, v, i) => sum + Math.abs(v - b.grey[i
 
 // saved saves the document with the dialog, and gives what pdfinfo tells about
 // the file that comes down.
+// saved saves the pages as a PDF file, and gives what pdfinfo tells about it.
 async function saved(name) {
     await click(tool('Save'));
+    return (await savedAs(name)).info;
+}
+
+// savedAs fills in the dialog to save, which is open or opens now. The name is
+// empty there and the one that is proposed shows: without a name that one is
+// used.
+async function savedAs(name = '') {
     await until('the dialog to save', `document.querySelector('#save').open`);
-    assert.match(await js(`document.querySelector('#save input[name=name]').value`), /^Scan \d{4}-\d\d-\d\d$/);
-    await js(`document.querySelector('#save input[name=name]').value = ${JSON.stringify(name)}`);
+    const field = `document.querySelector('#save input[name=name]')`;
+    assert.equal(await js(`${field}.value`), '');
+    const proposed = await js(`${field}.placeholder`);
+    assert.notEqual(proposed, '');
+    if (name !== '') await js(`${field}.value = ${JSON.stringify(name)}`);
+    await picture('save');
     await click('#save button[value=save]');
-    const file = join(downloads, name + '.pdf');
+    const used = name || proposed;
+    const file = join(downloads, used + '.pdf');
     for (let i = 0; !existsSync(file); i++) {
-        assert(i < 200, `no ${name}.pdf came down, there is: ${readdirSync(downloads)}`);
+        assert(i < 200, `no ${used}.pdf came down, there is: ${readdirSync(downloads)}`);
         await sleep(100);
     }
     await sleep(200); // until it is whole
-    return execFileSync('pdfinfo', [file], { encoding: 'utf8' });
+    return { name: used, info: execFileSync('pdfinfo', [file], { encoding: 'utf8' }) };
 }
 
 // setting chooses something in the settings.
@@ -344,9 +367,91 @@ try {
         await until('one page', `document.querySelectorAll('.thumb').length === 1`);
     });
 
-    await step('the size of a phone: the buttons that scan are below', async () => {
+    await step('the camera sees a sheet of paper, and takes the picture by itself', async () => {
+        await click(tool('Scan'));
+        await until('the camera', `document.querySelector('#video').videoWidth > 0`);
+        assert.equal(await js(`document.querySelector('${tool('Take Picture')}') !== null`), true);
+        // Next to the picture of the camera: Take Picture, and at its right Done.
+        assert.deepEqual(await js(`[...document.querySelectorAll('#actions button')].map((b) => b.textContent)`), ['Take Picture', 'Done']);
+        const seen = new Set();
+        const from = Date.now();
+        const end = from + 40_000;
+        while (await pages() < 2) {
+            assert(Date.now() < end, `no picture was taken, the camera said: ${[...seen].join(' | ')}`);
+            const text = (await banner()).replace(/\d+%/, '%');
+            if (!seen.has(text)) {
+                seen.add(text);
+                if (text.startsWith('Hold still... %')) await picture('camera');
+            }
+            await sleep(50);
+        }
+        timings.push(`the camera made a page ${Date.now() - from} ms after it was turned on`);
+        assert([...seen].some((t) => t.startsWith('Hold still')), `the camera said: ${[...seen].join(' | ')}`);
+        await click('#actions button.primary'); // Done
+        await until('the camera off', `document.querySelector('#video').hidden && document.querySelector('#video').srcObject === null`);
+        const page = await shown();
+        assert(page.w < page.h, 'the page of the camera lies on its side');
+        await picture('camera-scanned');
+    });
+
+    await step('the camera takes a picture when Take Picture is clicked', async () => {
+        const before = await pages();
+        await setting('input[name=auto]');
+        assert.equal(await js(`JSON.parse(localStorage.getItem('docscan')).auto`), false);
+        await click(tool('Scan'));
+        await until('the camera to see paper', `/Press Space/.test(document.querySelector('#banner span').textContent)`, 30_000);
+        await click('#actions button:not(.primary)'); // Take Picture
+        await until('one more page', `document.querySelectorAll('.thumb').length === ${before + 1}`, 40_000);
+        await click('#actions button.primary'); // Done
+        await shown();
+    });
+
+    await step('and all of it is saved as a PDF file, still without a server', async () => {
+        const count = await pages();
+        const info = await saved('Offline');
+        assert.match(info, new RegExp(`Pages:\\s+${count}\\b`));
+        assert.equal(await banner(), 'Saved as Offline.pdf, with the downloads.');
+    });
+
+    await step('a phone: Scan opens its camera app, and the photo becomes a page', async () => {
         await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
         await send('Emulation.setTouchEmulationEnabled', { enabled: true });
+        await js(`window.before = true`);
+        await send('Page.navigate', { url });
+        await until('the app', `!window.before && document.querySelectorAll('#docbar button').length === 5`);
+        assert.equal(await js(`matchMedia('(pointer: coarse)').matches && document.documentElement.classList.contains('touch')`), true);
+        assert.match(await js(`document.querySelector('#hint').textContent`), /Tap Scan and take a photo/);
+        await picture('phone-start');
+
+        // The camera app cannot be here: the browser tells which input asks
+        // for a file, and the photo is given to it.
+        await send('Page.setInterceptFileChooserDialog', { enabled: true });
+        const asked = told('Page.fileChooserOpened');
+        await click(tool('Scan'));
+        const chooser = await asked;
+        const { node } = await send('DOM.describeNode', { backendNodeId: chooser.backendNodeId });
+        const attributes = Object.fromEntries(node.attributes.flatMap((v, i, all) => i % 2 === 0 ? [[v, all[i + 1]]] : []));
+        assert.equal(attributes.id, 'photo');
+        assert.equal(attributes.capture, 'environment');
+        assert.equal(chooser.mode, 'selectSingle');
+        await send('DOM.setFileInputFiles', { files: [upright], backendNodeId: chooser.backendNodeId });
+        await send('Page.setInterceptFileChooserDialog', { enabled: false });
+        await until('a page', `document.querySelectorAll('.thumb').length === 1`);
+        const page = await shown();
+        assert.deepEqual([page.w, page.h], [1240, 1754]);
+        // It is the page that Import makes of the same photo.
+        await choose(upright);
+        await until('a second page', `document.querySelectorAll('.thumb').length === 2`);
+        const imported = await shown(page);
+        assert(apart(page, imported) < 1, `the page is ${apart(page, imported)} grey levels from the one that was imported`);
+        await click(tool('Delete'));
+        await until('one page', `document.querySelectorAll('.thumb').length === 1`);
+        // The camera was not used as a webcam, and nothing is there for one.
+        assert.equal(await js(`document.querySelector('#video').srcObject === null && document.querySelector('#actions').hidden`), true);
+        assert.equal(await js(`document.querySelector('${tool('Scan')}') !== null && document.querySelector('${tool('Take Picture')}') === null`), true);
+    });
+
+    await step('the size of a phone: the buttons that scan are below', async () => {
         await shown();
         const where = await js(`(() => {
             const r = (s) => document.querySelector(s).getBoundingClientRect().toJSON();
@@ -364,48 +469,55 @@ try {
         await picture('phone-page');
     });
 
-    await step('the camera sees a sheet of paper, and takes the picture by itself', async () => {
-        await click(tool('Scan'));
-        await until('the camera', `document.querySelector('#video').videoWidth > 0`);
-        assert.equal(await js(`document.querySelector('${tool('Take Picture')}') !== null`), true);
-        const seen = new Set();
-        const from = Date.now();
-        const end = from + 40_000;
-        while (await pages() < 2) {
-            assert(Date.now() < end, `no picture was taken, the camera said: ${[...seen].join(' | ')}`);
-            const text = (await banner()).replace(/\d+%/, '%');
-            if (!seen.has(text)) {
-                seen.add(text);
-                if (text.startsWith('Hold still... %')) await picture('phone-camera');
-            }
-            await sleep(50);
-        }
-        timings.push(`the camera made a page ${Date.now() - from} ms after it was turned on`);
-        assert([...seen].some((t) => t.startsWith('Hold still')), `the camera said: ${[...seen].join(' | ')}`);
-        await click('#actions button.primary'); // Done
-        await until('the camera off', `document.querySelector('#video').hidden && document.querySelector('#video').srcObject === null`);
-        const page = await shown();
-        assert(page.w < page.h, 'the page of the camera lies on its side');
-        await picture('phone-scanned');
+    await step('a phone: the settings have nothing for a webcam, and About fills the screen', async () => {
+        await click(tool('Settings'));
+        await until('the settings', `document.querySelector('#settings').open`);
+        const webcam = await js(`[...document.querySelectorAll('#settings .no-touch')].map((e) => getComputedStyle(e).display)`);
+        assert.deepEqual(webcam, ['none', 'none']);
+        await picture('phone-settings');
+        await click('#about');
+        await until('About', `document.querySelector('#help').open && !document.querySelector('#settings').open`);
+        const about = await js(`(() => {
+            const r = (s) => document.querySelector(s).getBoundingClientRect().toJSON();
+            const logo = document.querySelector('#help img');
+            return {
+                box: r('#help'), close: r('#help button[value=close]'), logo: r('#help img'), drawn: logo.complete && logo.naturalWidth > 0,
+                scan: [...document.querySelectorAll('#help li')].filter((li) => li.offsetParent !== null && li.textContent.startsWith('Scan')).map((li) => li.textContent.replace(/\\s+/g, ' ')),
+                keys: [...document.querySelectorAll('#help p')].filter((e) => e.offsetParent !== null && e.textContent.includes('Keys:')).length,
+                version: document.querySelector('#version').textContent,
+            };
+        })()`);
+        assert.deepEqual([about.box.left, about.box.top, about.box.width, about.box.height], [0, 0, 390, 844], JSON.stringify(about.box));
+        assert(about.close.bottom <= 844 && about.close.bottom > 780, JSON.stringify(about.close));
+        assert(about.drawn && about.logo.width >= 48 && about.logo.top >= 0, JSON.stringify(about.logo));
+        assert.equal(about.scan.length, 1);
+        assert.match(about.scan[0], /^Scan opens the camera\./);
+        assert.equal(about.keys, 0);
+        assert.match(about.version, /^\d+\.\d+\.\d+$/);
+        await picture('phone-about');
+        await click('#help button[value=close]');
     });
 
-    await step('the camera takes a picture when it is told to', async () => {
-        const before = await pages();
-        await setting('input[name=auto]');
-        assert.equal(await js(`JSON.parse(localStorage.getItem('docscan')).auto`), false);
-        await click(tool('Scan'));
-        await until('the camera to see paper', `/Tap Take Picture|Press Space/.test(document.querySelector('#banner span').textContent)`, 30_000);
-        await click(tool('Take Picture'));
-        await until('one more page', `document.querySelectorAll('.thumb').length === ${before + 1}`, 40_000);
-        await click('#actions button.primary'); // Done
-        await shown();
-    });
+    await step('New has pages that were not saved saved first, under the name that shows', async () => {
+        await click(tool('New'));
+        await until('the question', `document.querySelector('#ask').open`);
+        assert.deepEqual(await js(`[...document.querySelectorAll('#ask menu button')].map((b) => b.textContent)`), ['Cancel', 'Save']);
+        await picture('phone-new');
+        await click('#ask button[value=cancel]');
+        await until('the question gone', `!document.querySelector('#ask').open`);
+        assert.equal(await pages(), 1);
 
-    await step('and all of it is saved as a PDF file, still without a server', async () => {
-        const count = await pages();
-        const info = await saved('Offline');
-        assert.match(info, new RegExp(`Pages:\\s+${count}\\b`));
-        assert.equal(await banner(), 'Saved as Offline.pdf, with the downloads.');
+        await click(tool('New'));
+        await until('the question', `document.querySelector('#ask').open`);
+        await click('#ask button[value=save]');
+        await until('the dialog to save', `document.querySelector('#save').open`);
+        // A phone would put its keyboard over the dialog: Save has the focus.
+        assert.equal(await js(`document.activeElement.value`), 'save');
+        const { name, info } = await savedAs();
+        assert.match(name, /^Scan \d{4}-\d\d-\d\d$/);
+        assert.match(info, /Pages:\s+1\b/);
+        await until('a new document', `document.querySelectorAll('.thumb').length === 0`);
+        assert.equal(await js(`document.querySelector('${tool('New')}').disabled`), true);
     });
 
     await step('nothing went wrong on the way', async () => {

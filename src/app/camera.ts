@@ -1,5 +1,6 @@
-// The camera: its pictures go to a worker, which looks for paper in them as
-// the scanner of a phone does.
+// The camera as a webcam: its pictures go to a worker, which looks for paper
+// in them and takes a picture when the paper is held still. A phone does not
+// use this: there the camera app takes a photo (scan in main.ts).
 
 import type { SightInfo } from '../protocol.js';
 import { Client } from './workers.js';
@@ -41,8 +42,8 @@ export class Camera {
         if (!navigator.mediaDevices?.getUserMedia) {
             throw new Error('This browser gives docscan no camera. It only does so on a secure page (https).\n\nYou can also import pictures.');
         }
-        // As a webcam: of more pixels a phone makes pictures too slowly, and
-        // the pictures that are collected take too much memory.
+        // Of more pixels the pictures are looked at too slowly, and the ones
+        // that are collected take too much memory.
         const size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
         const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...video, ...size } });
         let stream: MediaStream;

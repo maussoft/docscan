@@ -12,8 +12,11 @@ visit docscan works without a connection. It can be installed as an app.
 
 ## Features
 
-- The camera: hold it above a sheet of paper and hold still, and docscan takes
-  the picture by itself. It takes several and makes one sharp page of them.
+- On a phone or a tablet Scan opens the camera app: take a photo of a sheet of
+  paper, and docscan makes a page of it.
+- On a computer the webcam is watched: put a sheet of paper under it and hold
+  still, and docscan takes the picture by itself. It takes several and makes
+  one sharp page of them.
 - Photos that you took before: with Import, by dropping them on the window, or
   by pasting. The way the phone was held is taken into account.
 - Finds the paper in a photo, cuts it out, makes it straight and takes the
@@ -32,16 +35,21 @@ visit docscan works without a connection. It can be installed as an app.
 
 ## Using it
 
-Tap Scan and allow the camera. Put a sheet of paper on something of another
-colour than the paper and hold the phone above it. A line shows where docscan
-sees the paper. When the picture is still, the line turns green, docscan counts
-to a hundred percent, and the page is added. Put down the next sheet, or tap
-Done. With "The camera takes pictures by itself" off in Settings, Take Picture
-takes it.
+On a phone: put a sheet of paper on something of another colour than the
+paper, tap Scan and take a photo of it with the camera app. docscan finds the
+paper in the photo and adds the page. Tap Scan again for the next sheet.
 
-Every page is added to the same document, until you tap New. Save asks for a
-name and makes the file. The pages are kept in memory only: save them before
-you close docscan.
+On a computer: click Scan and allow the camera. Put a sheet of paper under it,
+on something of another colour. A line shows where docscan sees the paper. When
+the picture is still, the line turns green, docscan counts to a hundred
+percent, and the page is added. Put down the next sheet, or click Done. Take
+Picture takes the picture at once, and with "The camera takes pictures by
+itself" off in Settings it is the only way.
+
+Every page is added to the same document, until you tap New. Save makes the
+file, under the name that shows or the one that you type. The pages are kept in
+memory only: save them before you close docscan. New does not throw pages away
+that were not saved: it saves them first. Delete takes a page away.
 
 When the paper was not found well, Corners shows the photo with the four
 corners. Drag them to where they belong and tap Apply.
@@ -56,19 +64,21 @@ needs module workers, OffscreenCanvas and CompressionStream, and it tells so
 when they are missing. The camera and the service worker only work on a secure
 page: https, or localhost.
 
-It was tried in Chromium on a desktop, also at the size of a phone and with a
-film as camera (see `npm run e2e`). It was not tried yet on real phones.
+It was tried in Chromium on a desktop, with a film as webcam, and also as a
+phone: at its size, with a finger for a mouse, and with a photo in the place of
+the camera app (see `npm run e2e`). It was not tried yet on real phones.
 
 ## How it differs from scan4win
 
 There are no scanners: a browser cannot reach them. There is no update check
 either: a newer docscan is fetched by the browser when there is a connection,
 and used from the next visit (or at once, when nothing was scanned yet). What
-is new is the layout for a phone, Share, and installing as an app.
+is new is the layout for a phone, where the camera app takes the photo, Share,
+and installing as an app.
 
-docscan asks the camera for pictures of 1920 by 1080, and a photo of more than
-12.6 million pixels is made smaller, as in scan4win. To spare the memory of a
-phone docscan collects fewer pictures for a page when they are large.
+A webcam is asked for pictures of 1920 by 1080, and a photo of more than 12.6
+million pixels is made smaller, as in scan4win. To spare memory docscan
+collects fewer pictures of a webcam for a page when they are large.
 
 ## How it is made
 
@@ -79,9 +89,9 @@ web workers, `src/app` is the window, and `src/sw.js` is the service worker.
 There is no framework and no bundler: the TypeScript compiler writes ES modules
 to `web/js`, and `web` is the whole site, 0.3 MB.
 
-There are two workers of the same script. One watches the camera, the other has
-the document and makes the pages and the files. So the camera goes on looking
-while a page is made, which takes a few seconds on a phone.
+There are two workers of the same script. One watches the webcam, the other has
+the document and makes the pages and the files. So the webcam goes on looking
+while a page is made.
 
 Compiling the Go code to WebAssembly was tried first, because then it would not
 have to be written again. In V8 it ran 3 to 4.5 times slower than the same Go
@@ -113,8 +123,8 @@ npm run e2e       # tries all of it in Chromium without a window
 
 `npm run e2e` imports photos, edits a page and saves a PDF, then stops the
 server and does it again from what the service worker kept, with a film of a
-sheet of paper as the camera. It needs Chromium or Chrome, ffmpeg, ImageMagick
-and pdfinfo. With `-- --shots` it keeps pictures of the window in
+sheet of paper as the webcam, and once more as a phone. It needs Chromium or
+Chrome, ffmpeg, ImageMagick and pdfinfo. With `-- --shots` it keeps pictures of the window in
 `test/tmp/shots`.
 
 To try a build on a phone without putting it on a server, connect an Android
